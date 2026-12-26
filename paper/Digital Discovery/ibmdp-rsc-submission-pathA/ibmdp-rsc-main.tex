@@ -102,6 +102,7 @@
 \xrfb{appendix:protocol_metrics}{S4.7}%
 \xrfb{appendix:public_data}{S5}%
 \xrfb{appendix:notation}{S6}%
+\xrfb{alg:Ensemble-IBMDP}{S1}%
 \usepackage{xr-hyper}%
 \makeatletter
 \let\IBMDPsaved@bibcite\bibcite
@@ -228,7 +229,7 @@
 \footnotetext{\textit{$^{a}$~Decision Science, Merck \& Co., Inc., Rahway, NJ, USA. E-mail: tianchi.chen@merck.com}}
 \footnotetext{\textit{$^{b}$~Decision Science, MSD, Czech Republic.}}
 \footnotetext{\textit{$^{c}$~Pharmacokinetics, Dynamics, Metabolism \& Bioanalytical, Merck \& Co., Inc., Rahway, NJ, USA. E-mail: xiang.yu2@merck.com}}
-\footnotetext{\dag~Supplementary Information (SI) available: the POMDP correspondence of the implicit belief update and its convergence properties; hyperparameter selection, planner budgets and computational complexity; a method-by-method comparison with related frameworks; the full synthetic benchmark (generative model, VI-Theo and VI-Sim derivations, consistency analysis, protocol and results); the public-dataset clearance study; and a global notation reference (Tables S1--S8, Figures S1--S3). See DOI: 10.1039/XXXXXXXX}
+\footnotetext{\dag~Supplementary Information (SI) available: the POMDP correspondence of the implicit belief update and its convergence properties; hyperparameter selection, planner budgets, ensemble pseudocode, and computational complexity; a method-by-method comparison with related frameworks; the full synthetic benchmark (generative model, VI-Theo and VI-Sim derivations, consistency analysis, protocol and results); the public-dataset clearance study; and a global notation reference (Tables S1--S8, Figures S1--S3, Algorithm S1). See DOI: 10.1039/XXXXXXXX}
 %%%END OF FOOTNOTES%%%
 
 %%%MAIN TEXT%%%
@@ -410,68 +411,32 @@ To address per-compound assay-cascade planning in early drug discovery---where n
 
 \section{Methods}
 
-This section formalizes the components used in the experiments above: the problem setup and constrained objective, the similarity-weighted implicit transition model, and the ensemble IBMDP planning algorithm. Full derivations are given in Sections~\esiref{appendix:pomdp} and~\esiref{appendix:benchmark} of the SI\textsuperscript{\dag}{}, the hyperparameters and their selection in Section~\esiref{appendix:hyperparameters}, and a global notation reference in Section~\esiref{appendix:notation}.
+This section summarizes the problem formulation, the similarity-weighted belief and case-based transition model, and the ensemble planning workflow. Complete mathematical derivations (Section~\esiref{appendix:pomdp}), solver implementation details, hyperparameters, and full pseudocode (Section~\esiref{appendix:hyperparameters} and Algorithm~\esiref{alg:Ensemble-IBMDP}), synthetic benchmark derivations (Section~\esiref{appendix:benchmark}), and a global symbol table (Section~\esiref{appendix:notation}) are provided in the SI\textsuperscript{\dag}{}.
 
-\subsection{Preliminaries and problem formulation}
+\subsection{Problem formulation and decision criteria}
 \label{sec:preliminaries}
 
-\paragraph{Compounds, Assays, and Historical Data}
-Let $\mathcal{A}=\{a_1,\dots,a_M\}$ be the set of available assays and $X=\{x_1,\dots,x_N\}$ be the set of historical compounds, each with a fixed molecular representation. For a historical compound $x_i$ and an assay $a_j$, the observed outcome is denoted by $y_{i,j}$. The complete historical dataset is represented as a set of tuples:
-\[
-\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N,
-\]
-where $\mathbf{y}_i=(y_{i,1},\dots,y_{i,M})$ is the vector of all assay outcomes for compound $x_i$. The new drug candidate compound for which we are planning is denoted $x_\star \equiv x_{N+1}$. We also have access to per-assay predictor models, such as QSAR models, which are functions $f_j:x\mapsto \hat y_j=f_j(x)$ that can be queried for the candidate $x_\star$ during the planning phase \citep{chen2024performance}.
-For convenience, Section~\esiref{appendix:notation} of the SI\textsuperscript{\dag}{} collects all symbols used throughout the paper in the \emph{Global Notation Reference}.
+\paragraph{Historical archive, state, and batch actions.}
+Consider $M$ available assays $\mathcal{A}=\{a_1,\dots,a_M\}$ and an archive of $N$ historical compounds $\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N$, where $\mathbf{y}_i=(y_{i,1},\dots,y_{i,M})$ records compound $x_i$'s measured assay outcomes. For a new candidate $x_\star \equiv x_{N+1}$, free \emph{in silico} predictors such as QSAR models supply prior estimates $\hat y_j=f_j(x_\star)$ at step $t=0$ \citep{chen2024performance}. Let $g$ denote the primary scalar target property (such as a decisive \emph{in vivo} readout, which may coincide with one of the schedulable assays), with historical values $G=\{g_i\}_{i=1}^N$ available on index set $I_g\subseteq\{1,\dots,N\}$. To prevent target leakage, $G$ is strictly excluded from the feature distance in Eq.~\eqref{eq:distance} whenever $g$ is unmeasured. We model sequential assay selection for $x_\star$ as a finite-horizon MDP with discount factor $\gamma\in[0,1]$ and horizon $T$ ($\gamma=1$ in the CNS studies; $\gamma=0.95$ in the value-iteration baselines of Section~\esiref{appendix:vi_theo} of the SI\textsuperscript{\dag}{}). At step $t$, let $M_t\subseteq\{1,\dots,M\}$ index assays already measured for $x_\star$ ($M_0=\emptyset$) and $U_t=\{1,\dots,M\}\setminus M_t$ those remaining. The state $s_t=\big(x_\star,\{y_{\star,j}\}_{j\in M_t}\big)$ collects all evidence accumulated so far, and the action space $\mathcal{A}_t=\mathcal{P}_{\le m}(U_t)\cup\{\mathrm{eox}\}$ consists of running any parallel batch $A_t\subseteq U_t$ of up to $m$ unmeasured assays or terminating ($\mathrm{eox}$).
 
-\paragraph{Target Property}
-Let $g$ be the primary scalar target of interest, such as a definitive \emph{in vivo} endpoint that determines a compound's success. The historical values for this target form the set $G=\{g_i\}_{i=1}^N$. In many applications, the target property may correspond to one of the available assays. That is, for some specific assay index $j \in \{1,\dots,M\}$, we have $g_i \equiv y_{i,j}$ for all compounds. \emph{Crucially}, to prevent data leakage, the set of target values $G$ never enters the Gaussian distance of Eq.~\eqref{eq:distance}, so an unmeasured target cannot leak into the belief through the kernel. Once the candidate's own target has been acquired it is applied instead as an exact match on the target column, as described under ``Similarity Weight Computation'' below. We define $I_g=\{i:\ g_i\ \text{is available}\}$ as the set of indices for historical compounds where the target value has been measured.
+\paragraph{Reward Function.}
+Each assay $a_j$ carries a resource cost vector $c_j\in\mathbb{R}_{\ge0}^{n_r}$ (such as monetary cost and turnaround time), giving batch cost $c(s_t,A_t)=\sum_{a_j\in A_t}c_j$ and idealized step reward $R(s_t,A_t)=-\boldsymbol{\rho}^{\mathsf T}c(s_t,A_t)$ for $A_t\neq\mathrm{eox}$ ($0$ for $\mathrm{eox}$), where $\boldsymbol{\rho}\in\mathbb{R}_{\ge0}^{n_r}$ weights resource trade-offs ($\boldsymbol{\rho}=(1,0)$ and $m=3$ in the CNS studies). Operationally, the released solver charges accumulated trajectory spend at each step, assigns $-10^6$ to $\mathrm{eox}$ only after all assays are exhausted, and enforces goal-likelihood feasibility by rejecting violating simulated draws (Section~\esiref{appendix:objective_vs_price} of the SI\textsuperscript{\dag}{}); accordingly, the solver's root $Q$-value is an internal ordering objective rather than a monetary price, and all dollar costs reported in this paper price recommended batches directly from the assay schedule.
 
-\paragraph{State and Actions}
-We formulate the assay planning problem for the candidate $x_\star$ as a finite-horizon MDP with a discount factor $\gamma\in[0,1]$ and a maximum horizon $T$; the finite horizon keeps the return bounded, so the undiscounted case $\gamma=1$ used in the CNS studies is admissible. At any decision step $t$, we maintain an index set of assays that have already been performed, $M_t \subseteq \{1,\dots,M\}$, and the set of unmeasured assays, $U_t := \{1,\dots,M\}\setminus M_t$. The process starts with an empty set of measured assays, $M_0 = \emptyset$.
-
-The \textbf{state} at step $t$ summarizes all accumulated knowledge about the candidate compound: $s_t=\big(x_\star,\ \{y_{\star,j}\}_{j\in M_t}\big).$
-The \textbf{action set} at step $t$, $\mathcal{A}_t$, consists of choosing a batch of up to $m$ currently unmeasured assays to perform, or deciding to stop the experiment. Formally: $\mathcal{A}_t = \mathcal{P}_{\le m}(U_t)\ \cup\ \{\mathrm{eox}\}.$
-Here, $\mathcal{P}_{\le m}(U_t)$ is the set of all subsets of $U_t$ with size at most $m$, and $\mathrm{eox}$ (end-of-experiment) is the terminal action. The parameter $m\leq M$ is a user-specified throughput limit that caps how many assays can be run in parallel at a single step. Executing an action $A_t\subseteq U_t$ reveals the outcomes $\{y_{\star,j}\}_{j\in A_t}$ and updates the measured and unmeasured sets for the next step, $t+1$.
-
-\paragraph{Reward Function}
-Each action incurs a cost based on the resources it consumes (e.g., time, materials, monetary expense). Let $c_j \in \mathbb{R}_{\ge0}^{n_r}$ be the cost vector for an individual assay $a_j$, where $n_r$ is the number of resource types tracked. The cost for a batch action $A_t$ is the sum of the costs of the individual assays within it, i.e., $c(s_t, A_t) = \sum_{a_j \in A_t} c_j$. Let $\boldsymbol{\rho}\in\mathbb{R}_{\ge0}^{n_r}$ be a user-defined vector of weights that specifies the trade-offs between different resources. The scalar step reward, $R(s_t, A_t)$, is defined as:
-\[
-R(s_t, A_t)=
-\begin{cases}
--\boldsymbol{\rho}^{\mathsf T}c(s_t, A_t), & \text{if } A_t \in \mathcal{A}_t\setminus\{\mathrm{eox}\},\\
-0, & \text{if } A_t=\mathrm{eox}.
-\end{cases}
-\]
-
-Three respects in which the released implementation departs from this idealized statement should be recorded here rather than left to the code, because they change the numerical objective a reimplementation would optimize. First, the implemented step reward charges the \emph{accumulated} spend rather than the batch's own cost, $R(s_t,A_t)=-\boldsymbol{\rho}^{\mathsf T}\sum_{u\le t}c(s_u,A_u)$, so an assay's cost is counted once for every subsequent decision step; the resulting objective is a horizon-weighted total spend that, unlike the expression above, additionally prefers to defer the expensive \emph{in vivo} assay. Second, $\mathrm{eox}$ carries $-10^6$ rather than $0$, and is reachable only once the assay list is exhausted, so the terminal constraint $H(s_T)\le\epsilon$ of Eq.~\eqref{eq:constrained-objective} is realized as a large penalty on failing to reach the tolerance rather than as a hard restriction on admissible policies. Third, the feasibility constraint $L(s_t)\ge\tau$ is enforced not by a reward penalty but by rejecting the sampled transition---a draw that would violate it leaves the state unchanged---and $L\ge\tau$ is additionally required at the terminal state, not only at $t<T$. The consequence a reader should carry forward is that the planner's objective value is not a monetary plan cost and is not bounded by the assay panel (see Figure~\ref{fig:graph1}); every dollar figure reported in this paper is instead the recommended batch priced with the cost schedule, and is unaffected by these three points. The CNS studies use $\boldsymbol{\rho}=(1,0)$ (monetary cost only), batch cap $m=3$ and $\gamma=1$; the synthetic value-iteration baselines of Section~\esiref{appendix:vi_theo} of the SI\textsuperscript{\dag}{} use $\gamma=0.95$.
-
-\paragraph{Uncertainty and Goal-Likelihood Functionals}
-To ensure resources are directed toward viable drug candidates, we define two key state-dependent scalar functions based on similarity weights $w_i(s_t)$ over historical records (to be formally defined in a later section). First, we renormalize the weights to consider only the historical compounds for which the target value $g$ is available:
-\[
-\tilde w_i(s_t)=\frac{w_i(s_t)}{\sum_{\ell\in I_g} w_\ell(s_t)}\qquad \text{for } i\in I_g.
-\]
-Note that when $|I_g| \ll N$, this renormalization restricts the effective sample size and may lead to variance underestimation. In the CNS cohort this particular restriction is not binding, because every historical record has a measured $k_{\text{puu}}$ value ($|I_g|=N$); the effective sample size is instead limited by the sharpness of the similarity kernel itself, which we quantify in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{} and revisit as a limitation in the Discussion.
-Using these normalized weights, we define:
-\begin{enumerate}
-    \item \textbf{State-Uncertainty ($H(s_t)$):} The similarity-weighted variance of the target property $g$ over the relevant historical data, expressed as a fraction of its prior (uniformly weighted) value, which serves as a measure of uncertainty about the candidate's potential outcome.
-    \begin{equation}
-    \begin{aligned}
-    H(s_t)&=\frac{\sum_{i\in I_g}\tilde w_i(s_t)\,\big(g_i-\bar g(s_t)\big)^2}{\sum_{i\in I_g}\frac{1}{|I_g|}\big(g_i-\bar g_0\big)^2},\\
-    \bar g(s_t)&=\sum_{i\in I_g}\tilde w_i(s_t)\,g_i,
-    \end{aligned}
-    \label{eq:state-uncertainty}
-    \end{equation}
-    and $\bar g_0=\frac{1}{|I_g|}\sum_{i\in I_g} g_i$ is the unweighted cohort mean. $H$ is therefore a dimensionless fraction of the cohort's prior variance in $g$, not a variance in units of $g^2$: it equals $1$ for a belief whose weights are uniform over the cohort, falls toward $0$ as evidence concentrates the belief on analogs that agree about $g$, and can exceed $1$ when the analogs the kernel selects are more dispersed in $g$ than the cohort as a whole. The tolerance $\epsilon$ that $H$ is compared against is a fraction on the same scale, which makes a given $\epsilon$ portable across target properties with different units and dynamic ranges.
-    \item \textbf{Goal-Likelihood ($L(s_t)$):} The weighted probability that the candidate's target property falls within a predefined desirable range $[g_{\min}, g_{\max}]$.
-    \begin{equation}
-    L(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,\mathbf{1}[\,g_i\in[g_{\min},g_{\max}]\,].
-    \label{eq:goal-likelihood}
-    \end{equation}
-    Here, $\mathbf{1}[\cdot]$ denotes the indicator function, which returns $1$ when its argument is true and $0$ otherwise.
-\end{enumerate}
-
-\paragraph{Constrained Objective}
-The optimal policy $\pi^\ast$ is one that maximizes the total expected reward, subject to constraints on terminal uncertainty and stepwise feasibility. Specifically, we aim to solve:
+\paragraph{Uncertainty, goal likelihood, and constrained objective.}
+Given similarity weights $w_i(s_t)$ over $\mathcal{D}$ (defined below), renormalized over target-measured records as $\tilde w_i(s_t)=w_i(s_t)/\sum_{\ell\in I_g}w_\ell(s_t)$ for $i\in I_g$, we track two dimensionless functionals of the candidate's target distribution:
+\begin{equation}
+\begin{aligned}
+H(s_t)&=\frac{\sum_{i\in I_g}\tilde w_i(s_t)\,\big(g_i-\bar g(s_t)\big)^2}{\sum_{i\in I_g}\frac{1}{|I_g|}\big(g_i-\bar g_0\big)^2},\\
+\bar g(s_t)&=\sum_{i\in I_g}\tilde w_i(s_t)\,g_i,
+\end{aligned}
+\label{eq:state-uncertainty}
+\end{equation}
+where $\bar g_0=|I_g|^{-1}\sum_{i\in I_g}g_i$ is the unweighted cohort mean, and
+\begin{equation}
+L(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,\mathbf{1}[\,g_i\in[g_{\min},g_{\max}]\,].
+\label{eq:goal-likelihood}
+\end{equation}
+Here, state uncertainty $H(s_t)$ measures residual target variance as a portable fraction of the cohort's prior variance ($H=1$ under uniform weights, approaching $0$ as nearby analogs agree on $g$), while goal likelihood $L(s_t)$ estimates the probability that $g$ falls within the desired Go window $[g_{\min},g_{\max}]$. The planning objective maximizes expected return subject to terminal confidence and stepwise viability constraints:
 \begin{equation}
 \begin{aligned}
 \pi^\ast &\in \arg\max_{\pi}\ \mathbb{E}_\pi\!\left[\sum_{t=0}^{T}\gamma^t\,R\big(s_t,\pi(s_t)\big)\right] \\
@@ -483,43 +448,24 @@ L(s_t)\ge \tau,\quad \forall t=0,\dots,T,
 \end{aligned}
 \label{eq:constrained-objective}
 \end{equation}
-where $\epsilon \ge 0$ is the maximum tolerable uncertainty at the terminal state $s_T$---the reported sweeps include $\epsilon=0$, the strictest level, at which termination requires the uncertainty to be driven to zero---and $\tau \in (0,1)$ is the minimum acceptable goal-likelihood, required at every step including the terminal one. The feasibility constraint $L(s_t)\ge\tau$ restricts the planner to trajectories that remain sufficiently likely to succeed, and the terminal constraint $H(s_T)\le\epsilon$ defines the confidence at which a decision is declared. The released implementation realizes both approximately rather than as hard restrictions on admissible policies, in the manner recorded above.
+where $\epsilon\ge0$ caps tolerable residual uncertainty at termination and $\tau\in(0,1)$ sets the minimum acceptable Go likelihood along viable trajectories.
 
+\subsection{Similarity-weighted belief and implicit transition model}
 
-\subsection{Implicit model of environment dynamics}
-The key challenge is updating the state transition \(s_t \xrightarrow{A_t} s_{t+1}\)—i.e., how the state evolves after executing a batch of assays—when no explicit simulator is available and only historical data \(\mathcal{D}\) can be leveraged to infer dynamics. We address this by constructing an implicit, generative model of the environment's dynamics. This model uses a similarity metric \citep{bellet2013survey} to dynamically re-weight historical compound profiles, forming a belief over plausible outcomes for the candidate compound $x_\star$. This avoids explicit parameterization of transition probabilities and implicitly propagates uncertainty by sampling from historical compound analogs most relevant to the current state of $x_\star$.
-
-\paragraph{Similarity Weight Computation}
-The transition model is centered on a similarity weight, $w_i(s_t)$, assigned to each historical compound record $D_i = (x_i, \mathbf{y}_i) \in \mathcal{D}$. These weights quantify the relevance of each historical case to the current state, $s_t$. The weights are computed using a variance-normalized Gaussian (squared-exponential) kernel:
+\paragraph{Similarity Weight Computation.}
+To plan without an explicit simulator, IBMDP assigns each historical record $D_i=(x_i,\mathbf{y}_i)\in\mathcal{D}$ a similarity weight using a variance-normalized Gaussian kernel \citep{bellet2013survey}:
 \begin{equation}
 w_i(s_t) = \exp\left(-\lambda_w \cdot d(s_t, D_i)\right),
 \label{eq:similarity-weight}
 \end{equation}
-where $d(s_t, D_i)$ is a distance metric. The distance is computed over the set of all features known for the candidate $x_\star$ at step $t$, which we denote as the feature set $\mathcal{K}_t$. This set includes all initial QSAR predictions and the outcomes of all measured assays in $M_t$. The distance compares these known values for the candidate to the corresponding values for the historical compound $x_i$:
 \begin{equation}
 d(s_t, D_i) = \sum_{k \in \mathcal{K}_t} \lambda_k \cdot \frac{(\phi_k(s_t) - \phi_k(D_i))^2}{\sigma_k^2},
 \label{eq:distance}
 \end{equation}
-Here, $\phi_k(\cdot)$ is an extractor function that returns the value of the $k$-th feature from a given state or historical record. For the candidate, $\phi_k(s_t)$ is either a QSAR prediction or a measured assay outcome $\{y_{\star,j}\}_{j \in M_t}$. For the historical compound, $\phi_k(D_i)$ is the corresponding recorded value. The term $\sigma_k^2$ is the empirical variance of feature $k$ across the historical dataset $\mathcal{D}$, computed as $\sigma_k^2 = \frac{1}{N}\sum_{i=1}^N (\phi_k(D_i) - \bar{\phi}_k)^2$ where $\bar{\phi}_k = \frac{1}{N}\sum_{i=1}^N \phi_k(D_i)$. The parameter $\lambda_k$ is a feature-specific weight, and $\lambda_w$ is a global temperature parameter; because they enter the kernel only through the products $\lambda_w\lambda_k$, it is these effective coefficients that are identifiable, and Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{} reports the values used in each study. The variance normalization ensures a dimensionless comparison across features with different scales. For the CNS study we make one deliberate domain choice here: directly measured assay values carry an effective coefficient of $100$ and \emph{in silico} QSAR predictions $25$, a $4{:}1$ up-weighting of measurement over prediction that reflects their differing reliability. These coefficients were fixed a~priori on that rationale rather than tuned, and they make the kernel deliberately local---the resulting belief averages roughly $4$ of $219$ records---so plans are compound-specific rather than cohort-average. Two points of precision about how this kernel is actually applied should be stated here rather than left to the code. First, the effective coefficient $100$ governs the three acquirable \emph{in vitro} proxies; it is those columns, not every column the implementation labels ``physical,'' that enter the distance at that value (Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}). Second, the decisive \emph{in vivo} readout $k_{\text{puu}}$ is the target of the belief and is therefore excluded from the distance sum entirely: once it is measured it is applied not through the Gaussian kernel of Eq.~\eqref{eq:distance} but as a hard equality match on the target column, so the belief collapses onto those records whose recorded $k_{\text{puu}}$ is identical to the observed value. Because $78\%$ of cohort $k_{\text{puu}}$ values are unique, that support is typically a single record and the residual uncertainty is essentially zero---which is why measuring $k_{\text{puu}}$ terminates a plan. This is a property of the retrieval implementation rather than of Bayesian filtering, and it means the post-$k_{\text{puu}}$ belief should not be read as a smoothed posterior.
+where $\mathcal{K}_t$ is the set of all features currently known for $x_\star$ (initial QSAR predictions plus measured outcomes $\{y_{\star,j}\}_{j\in M_t}$), $\phi_k(\cdot)$ extracts feature $k$, and $\sigma_k^2=N^{-1}\sum_{i=1}^N(\phi_k(D_i)-\bar\phi_k)^2$ normalizes scale differences across assays. Only the effective products $\lambda_w\lambda_k$ are identifiable: in the CNS study, measured \emph{in vitro} proxies carry $\lambda_w\lambda_k=100$ and QSAR priors $25$, a fixed $4{:}1$ reliability weighting that concentrates belief locally on $N_{\mathrm{eff}}\approx 4$ of $219$ analogs so plans remain compound-specific (active column mapping in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}). Once the target assay $k_{\text{puu}}$ itself is measured, retrieval applies an exact equality match on the target column rather than Eq.~\eqref{eq:distance}, driving residual $H$ to zero.
 
-\paragraph{Similarity-Based State Transition}
-The transition from state $s_t$ to $s_{t+1}$ after executing an action (a batch of assays) $A_t \subseteq U_t$ is simulated through a weighted sampling process. First, a historical case is sampled from $\mathcal{D}$ with probability proportional to its similarity weight:
-\begin{gather*}
-I \sim \text{Categorical}\!\left(\frac{w_1(s_t)}{Z}, \dots, \frac{w_N(s_t)}{Z}\right), \\
-\text{where } Z = \sum_{i=1}^N w_i(s_t).
-\end{gather*}
-Let the selected historical case be $D_I=(x_I, \mathbf{y}_I)$. The outcomes for the assays in the action batch $A_t$ are then ``revealed'' by taking the corresponding values from this sampled case:
-\[
-\{y_{\star,j} := y_{I,j}\}_{j \in A_t}.
-\]
-The new state $s_{t+1}$ is formed by augmenting the previous state with these newly generated outcomes. Formally, $M_{t+1} = M_t \cup A_t$, and the new state is:
-\[
-s_{t+1} = \big(x_\star,\ \{y_{\star,j}\}_{j\in M_{t+1}}\big).
-\]
-This generative process ensures that the simulated outcomes for the new assays are consistent with a plausible, historically observed compound profile, thereby preserving correlations between assays.
-
-\paragraph{Implicit Transition Modeling via Sampling}
-The sampling mechanism described above defines an implicit transition probability distribution $P(s_{t+1} | s_t, A_t)$. This distribution is a mixture model where each component corresponds to one of the historical cases in $\mathcal{D}$. The probability of transitioning to a specific next state $s_{t+1}$ is the total weight of all historical cases that would produce that state:
+\paragraph{Case-based transitions and Bayesian belief update.}
+To simulate executing assay batch $A_t\subseteq U_t$ from state $s_t$, IBMDP draws a historical prototype $I\sim\mathrm{Categorical}\big(w_1(s_t)/Z,\dots,w_N(s_t)/Z\big)$ with $Z=\sum_{i=1}^N w_i(s_t)$ and copies its joint outcomes $\{y_{I,j}\}_{j\in A_t}$ into the candidate state, naturally preserving empirical cross-assay correlations. Marginalizing over $\mathcal{D}$ defines the implicit mixture transition kernel
 \begin{equation}
 \begin{aligned}
 P(s_{t+1} \mid s_t, A_t) &= \sum_{i=1}^{N} \frac{w_i(s_t)}{Z}\,\mathbf{1}\!\Big[s_{t+1} = \\
@@ -527,55 +473,14 @@ P(s_{t+1} \mid s_t, A_t) &= \sum_{i=1}^{N} \frac{w_i(s_t)}{Z}\,\mathbf{1}\!\Big[
 \end{aligned}
 \label{eq:transition-prob}
 \end{equation}
-where $\oplus$ denotes the state update operation that augments the current state by adding new assay outcomes to $M_t$ and updating the observed values $\{y_{\star,j}\}$, and $\mathbf{1}[\cdot]$ is the indicator function. This sampling-based approach approximates the true transition dynamics when the historical dataset $\mathcal{D}$ is sufficiently representative of the underlying system---specifically, when it is \emph{locally} representative, since a sharp kernel draws on only the candidate's nearest analogs. The quality of the approximation therefore depends on the coverage of $\mathcal{D}$ near the candidate and on the sharpness of the similarity metric, rather than on the nominal dataset size $N=|\mathcal{D}|$ alone: the operative sample size is the effective neighborhood $N_{\mathrm{eff}}$, which for the CNS study is roughly $4$ records out of $219$ (Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}).
+where $\oplus$ appends the newly revealed outcomes to $M_t$. Recomputing $w_i(s_{t+1})=\exp(-\lambda_w\cdot d(s_{t+1},D_i))$ on the augmented evidence corresponds to an exact Bayes' rule posterior update over latent historical prototypes under a Gaussian observation model (formal POMDP equivalence in Section~\esiref{appendix:pomdp} of the SI\textsuperscript{\dag}{}).
 
-\paragraph{Bayesian Weight Update}
-After transitioning to the new state $s_{t+1}$, the similarity weights are re-evaluated to incorporate the new evidence. This recalculation is a direct and principled implementation of a Bayesian belief update. As we formally derive in Section~\esiref{appendix:pomdp} of the SI\textsuperscript{\dag}{}, our framework is equivalent to a POMDP where the hidden state is a latent index over the historical cases in $\mathcal{D}$. The similarity weights $w_i(s_t)$ represent the posterior belief over these latent ``prototypes,'' and the recalculation after observing new assay outcomes is equivalent to applying Bayes' rule. The new weights $\{w_i(s_{t+1})\}_{i=1}^N$ are computed using the same distance function as before, but now applied to the augmented state $s_{t+1}$:
-\begin{equation}
-w_i(s_{t+1}) = \exp\left(-\lambda_w \cdot d(s_{t+1}, D_i)\right).
-\end{equation}
-This update mechanism shifts the model's belief toward historical cases that are most consistent with the expanded set of evidence for the candidate $x_\star$, allowing the planner to refine its predictions and subsequent decisions as more data are gathered.
-
-\begin{algorithm*}[!t]
-\footnotesize
-\caption{Ensemble IBMDP}
-\label{alg:Ensemble-IBMDP}
-\begin{algorithmic}[1]
-\Require Initial state $s_0=(x_\star, M_0=\emptyset)$, historical data $\mathcal{D}$, reward $R(s,A)$, functionals $H(s), L(s)$, tolerance grid $E$ of $K$ levels spaced uniformly on $[0,1]$, goal-likelihood floor $\tau$, batch cap $m$, tree-depth limit $h_{\max}$, exploration constant $c_{\text{ucb}}$, iterations $n_{\text{itr}}$, ensemble size $N_e$.
-\Ensure A Maximum-Likelihood Action-Sets Path (MLASP) over $E$.
-
-\State $\Pi \leftarrow \emptyset$ \Comment{record of one root action per run and tolerance}
-\For{$j = 1$ to $N_e$} \Comment{Ensemble loop}
-  \State $\mathcal{S}_j \leftarrow \emptyset$
-  \For{each $\epsilon \in E$} \Comment{Tolerance sweep}
-    \State Initialize MCTS tree $\mathcal{T}$ with root $s_0$.
-    \For{$i = 1$ to $n_{\text{itr}}$} \Comment{MCTS iterations}
-        \State \textbf{Selection:} descend $\mathcal{T}$ from $s_0$ by UCB1 with constant $c_{\text{ucb}}$ to a leaf $s_{leaf}$.
-        \State \textbf{Expansion:} if $s_{leaf}$ is not terminal ($H(s_{leaf}) > \epsilon$ or $L(s_{leaf}) < \tau$) and progressive widening admits a further child there, add a child $s_{new}$ under a candidate action $A \in \mathcal{A}_t(s_{leaf})$; otherwise let $s_{new}$ be an existing child, descended into.
-        \State \textbf{Rollout:} from $s_{new}$, simulate to a terminal state or the rollout cap, drawing each transition $(s,A) \to s'$ from the implicit model---$I \sim \text{Cat}(\{w_k(s)/Z\}_{k=1}^N)$ with $Z=\sum_{k=1}^N w_k(s)$, then $s' = s \oplus \{(a_k, y_{I,k})\}_{k \in A}$---and accumulate the return $Q$.
-        \State \textbf{Backpropagation:} update the visit counts and value estimates from $s_{new}$ back to the root using $Q$.
-    \EndFor
-    \State $\mathcal{S}_j \leftarrow \mathcal{S}_j \cup \{(q_{j,\epsilon},\, u_{j,\epsilon},\, A^\star_{j,\epsilon})\}$, with $A^\star_{j,\epsilon}$ the highest-value root action, $q_{j,\epsilon} = -Q^\star(s_0)$ its objective value, and $u_{j,\epsilon} = \epsilon$ the tolerance solved at.
-  \EndFor
-  \State $\Pi \leftarrow \Pi \cup \mathrm{front}(\mathcal{S}_j)$ \Comment{keep only this run's $(q,u)$ Pareto front}
-\EndFor
-\State \textbf{return} MLASP: at each recorded tolerance, the plurality action set in $\Pi$.
-\end{algorithmic}
-\end{algorithm*}
-
-
-\subsection{The IBMDP planning framework}
+\subsection{Ensemble MCTS-DPW planning}
 \label{sec:framework_description}
 
-The Implicit Bayesian Markov Decision Process (IBMDP) is a planning framework designed to solve the constrained optimization problem defined in Equation~\eqref{eq:constrained-objective}. It integrates the implicit, case-based transition model with a powerful planning algorithm to find reward-maximizing sequences of assays. The core of the framework is a Monte Carlo Tree Search (MCTS) planner that navigates the decision space by simulating potential experimental paths using the generative model derived from historical data. To reduce the run-to-run variability of its recommendations, IBMDP employs an ensemble method, aggregating the results of multiple independent planning runs.
+Starting from $s_0=(x_\star,M_0=\emptyset)$, IBMDP searches combinatorial assay batches $\mathcal{P}_{\le m}(U_t)$ online using Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW, implemented via \texttt{MCTS.jl}~v0.5.7 \citep{mctsjl}), which regulates branching over large action and outcome spaces as visit counts grow. Within each simulated trajectory, candidate batches draw next states from Eq.~\eqref{eq:transition-prob}, update weights $w_i(s_{t+1})$, and check termination ($H(s)\le\epsilon$ and $L(s)\ge\tau$).
 
-The overall workflow proceeds as follows: Historical Data $\mathcal{D}$ informs a Similarity Module, which computes weights $w_i(s_t)$ for the current state $s_t$. These weights drive the implicit transition model used by an MCTS-DPW planner. The planner returns a recommended first batch, and this is repeated across an ensemble of runs whose recommendations are aggregated to construct a Maximum-Likelihood Action-Sets Path (MLASP), which constitutes the final recommended experimental plan. The detailed procedure is outlined in Algorithm \ref{alg:Ensemble-IBMDP}.
-
-IBMDP begins with the initial state $s_0$, which contains the candidate compound $x_\star$ and any pre-existing QSAR predictions, with an empty set of measured assays ($M_0 = \emptyset$). The planner, MCTS with Double Progressive Widening (MCTS-DPW), is particularly well-suited for this problem due to its ability to handle large, combinatorial action spaces—in this case, the power set of unmeasured assays, $\mathcal{P}_{\le m}(U_t)$. Widening caps how many children a node may hold as a function of its visit count; we leave both widening schedules at the planner library's defaults and state them in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}. Below the tree nothing is reward-aware: both the rollout policy and the generator proposing candidate actions at expansion are the uniform-random defaults of MCTS.jl~v0.5.7~\citep{mctsjl}, and a rollout runs to a terminal state or to that package's $50$-step cap, which is distinct from $h_{\max}$.
-
-During each simulation step within the MCTS algorithm, the planner must evaluate the consequence of taking an action $A_t$. It does this by invoking the implicit transition model from the previous section. A historical case $D_I$ is sampled based on the current similarity weights $w_i(s_t)$, and the outcomes for the assays in $A_t$ are drawn from this case. This yields a simulated next state, $s_{t+1}$. The planner then recalculates the similarity weights for this new state, $w_i(s_{t+1})$, and evaluates the state-uncertainty $H(s_{t+1})$ and goal-likelihood $L(s_{t+1})$. A state is considered terminal if the uncertainty $H(s)$ falls below the threshold $\epsilon$ \emph{and} the goal likelihood satisfies $L(s)\ge\tau$; a sampled transition that would violate $L(s)\ge\tau$ is rejected rather than penalized, and the large negative reward ($-10^6$) is incurred only when the assay list is exhausted with the tolerance still unmet. The immediate step reward, $R(s_t, A_t)$, is also recorded. This process allows the MCTS to build a search tree that accurately reflects the trade-off between reward (resource efficiency) and the expected information gain toward desired states, all guided by the historical data.
-
-Each run contributes one action set per tolerance rather than a policy: only the root action is retained, and the objective recorded with it, $q=-Q^\star(s_0)$, is the negated best root $Q$-value and not the price of that batch (Figure~\ref{fig:graph1}; ``Reward function'' above). A design is filed at the tolerance it was solved at, and only those on the run's $(q,u)$ Pareto front are kept, so a level can return no entry; Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{} gives the retention rule, the one exception to the filing convention, and what both imply for reading the fronts. To mitigate stochasticity we run the planner repeatedly to form an ensemble, and the final recommendation (MLASP) is the plurality vote over the \emph{root} action at each recorded tolerance; the reported path traces how the first batch changes as the tolerance is relaxed, not a multi-step policy. Voting reduces the chance that the recommended plan is an artifact of a single simulation run; because the winner can carry a narrow plurality rather than a majority, and because only the runs whose front retained a level vote at that level, we report the vote share behind each recommendation alongside it.
+To stabilize stochastic case sampling and tree search across finite historical archives, we execute an ensemble of $N_e$ independently seeded MCTS-DPW runs across a uniform tolerance grid $E\subset[0,1]$ (Algorithm~\esiref{alg:Ensemble-IBMDP} of the SI\textsuperscript{\dag}{}). Each run retains the non-dominated $(q,\epsilon)$ Pareto front of root batch recommendations, where $q=-Q^\star(s_0)$ is the negated optimal root value. Aggregating retained root actions at each tolerance by plurality vote yields the Maximum-Likelihood Action-Sets Path (MLASP), reported alongside ensemble vote shares so narrow pluralities remain transparent (full solver defaults and Pareto-front filing rules in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}).
 
 
 

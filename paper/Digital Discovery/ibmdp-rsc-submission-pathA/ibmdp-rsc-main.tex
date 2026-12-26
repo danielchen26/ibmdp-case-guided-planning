@@ -279,7 +279,7 @@ Our historical dataset, $\mathcal{D}$, comprises $N=220$ compounds with complete
 \begin{figure*}[!t]
     \centering
     \includegraphics[width=0.74\textwidth]{figs/replotted.pdf}
-    \caption{Cost--tolerance fronts returned by IBMDP for the four illustrative CNS compounds in Table~\ref{tab:new_data_comparison} ($\boldsymbol{\rho}=(1,0)$, $N_e=50$, $n_{\text{itr}}=20{,}000$, $m=3$, $\tau=0.9$). Each marker shows a recommended first batch at its solved tolerance $\epsilon$ (vertical axis), shaded by ensemble vote share (color bar); the red dash-dotted line tracks the plurality-vote MLASP. Batch codes appear where the modal set changes: $k$ denotes \emph{in vivo} $k_{\text{puu}}$, $P_1$ and $P_2$ the 100\,nM and 1\,\textmu M PgP proxies, $B_1$ the 100\,nM BCRP proxy, and $\emptyset$ no assay (panel~4 at $\epsilon=0.168$, where the prior already satisfies $\tau=0.9$). The horizontal axis shows the ensemble mean negated MCTS root $Q$-value rather than batch price (see Section~\esiref{appendix:objective_vs_price} of the SI\textsuperscript{\dag}{} for the panel-by-panel relationship); all dollar costs quoted in the text and Table~\ref{tab:new_data_comparison} are computed directly from the assay cost schedule. In panel~3, seven of $38$ points exceed the shared horizontal axis (max $1.3\times10^5$); the clipped MLASP point at $\epsilon=0$ is marked by a red triangle with its objective value printed in the panel.}
+    \caption{Cost--tolerance fronts returned by IBMDP for the four illustrative CNS compounds (Compounds~1--4 in Table~\ref{tab:new_data_comparison}; $\boldsymbol{\rho}=(1,0)$, $N_e=50$, $n_{\text{itr}}=20{,}000$, $m=3$, $\tau=0.9$). Each marker shows a recommended first batch at its solved tolerance $\epsilon$ (vertical axis), shaded by ensemble vote share (color bar); the red dash-dotted line tracks the plurality-vote MLASP. Batch codes appear where the modal set changes: $k$ denotes \emph{in vivo} $k_{\text{puu}}$, $P_1$ and $P_2$ the 100\,nM and 1\,\textmu M PgP proxies, $B_1$ the 100\,nM BCRP proxy, and $\emptyset$ no assay (Compound~4 at $\epsilon=0.168$, where the prior already satisfies $\tau=0.9$). The horizontal axis shows the ensemble mean negated MCTS root $Q$-value rather than batch price (see Section~\esiref{appendix:objective_vs_price} of the SI\textsuperscript{\dag}{} for the panel-by-panel relationship); all dollar costs quoted in the text and Table~\ref{tab:new_data_comparison} are computed directly from the assay cost schedule. For Compound~3, seven of $38$ points exceed the shared horizontal axis (max $1.3\times10^5$); the clipped MLASP point at $\epsilon=0$ is marked by a red triangle with its objective value printed in the panel.}
     \label{fig:graph1}
 \end{figure*}
 
@@ -292,27 +292,27 @@ In practice, decisions often follow simple heuristics based on QSAR predictions.
     \item A compound is deemed \textbf{promising} (likely $0.5 \leq k_{\text{puu}} \leq 1$) if $\text{QSAR}_{1\,\mu\text{M PgP}} < 2$ AND $\text{QSAR}_{100\,\text{nM BCRP}} < 2$.
     \item A compound is deemed \textbf{non-promising} (likely $k_{\text{puu}} \leq 0.5$) if $\text{QSAR}_{1\,\mu\text{M PgP}} > 4$ OR $\text{QSAR}_{100\,\text{nM BCRP}} > 4$.
 \end{itemize}
-We evaluated IBMDP across four representative scenarios from three categories designed to test its performance against this heuristic: (i) \textbf{Baseline confirmation} (clear QSAR signals, Scenario 3), (ii) \textbf{Heuristic challenge} (conflicting or borderline QSAR signals, Scenarios 2 and 4), and (iii) \textbf{Opportunity discovery} (QSARs deem a compound non-promising which is actually promising, Scenario 1).
+To illustrate how IBMDP behaves against this heuristic, we walk through four representative compounds (Compounds~1--4 in Table~\ref{tab:new_data_comparison} and Figure~\ref{fig:graph1}) spanning three QSAR regimes: (i) \textbf{Opportunity discovery} (both QSARs flag the compound as non-promising even though measured $k_{\text{puu}}>0.5$, Compound~1), (ii) \textbf{Heuristic challenge} (the two QSARs conflict, with one below $2$ and the other above $4$, Compounds~2 and~4), and (iii) \textbf{Baseline confirmation} (both QSARs agree that the compound is promising, Compound~3).
 
 \begin{table}[!tb]
 \centering
 \small
-\caption{First-batch expense walkthrough for the four illustrative compounds in Figure~\ref{fig:graph1} (same row order; non-random, non-held-out cases). ``Trad.'' lists the \$5{,}200 full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 \emph{in vitro}), the program fallback when QSAR heuristics are inconclusive. ``IBMDP tight\,/\,loose'' gives the plurality-vote (MLASP) first-batch cost at $\epsilon=0$ (\emph{tight}) and across looser tolerances that omit $k_{\text{puu}}$ (\emph{loose}; Row~4 reaches \$0 at $\epsilon=0.17$ where its prior meets $\tau=0.9$). Readout columns are dimensionless transporter efflux ratios (QSAR predictions and measured \emph{in vitro} values) and $k_{\text{puu}}$; expenses are in units of \$100.}
+\caption{First-batch expense walkthrough for the four illustrative compounds (Compounds~1--4 in Figure~\ref{fig:graph1}; non-random, non-held-out cases). ``Trad.'' lists the \$5{,}200 full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 \emph{in vitro}), the program fallback when QSAR heuristics are inconclusive. ``IBMDP tight\,/\,loose'' gives the plurality-vote (MLASP) first-batch cost at $\epsilon=0$ (\emph{tight}) and across looser tolerances that omit $k_{\text{puu}}$ (\emph{loose}; Compound~4 reaches \$0 at $\epsilon=0.17$ where its prior meets $\tau=0.9$). Readout columns are dimensionless transporter efflux ratios (QSAR predictions and measured \emph{in vitro} values) and $k_{\text{puu}}$; expenses are in units of \$100.}
 \label{tab:new_data_comparison}
 \vspace{4pt}
-\footnotesize
-\setlength{\tabcolsep}{1.8pt}
-\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
 \toprule\addlinespace[2pt]
-\multicolumn{2}{c}{QSAR} & \multicolumn{4}{c}{Assays}  & \multicolumn{2}{c}{Expense ($\times$\$100)}\\
-\cmidrule(lr){1-2} \cmidrule(lr){3-6} \cmidrule(lr){7-8}
-1\,\textmu M & 100\,nM &  $k_{\text{puu}}$ & 100\,nM & 1\,\textmu M & 100\,nM& Trad.&IBMDP  \\
-PgP & BCRP & & PgP& PgP& BCRP&  & tight/loose \\
+& \multicolumn{2}{c}{QSAR} & \multicolumn{4}{c}{Assays} & \multicolumn{2}{c}{Expense ($\times$\$100)}\\
+\cmidrule(lr){2-3} \cmidrule(lr){4-7} \cmidrule(lr){8-9}
+Comp. & 1\,\textmu M & 100\,nM & $k_{\text{puu}}$ & 100\,nM & 1\,\textmu M & 100\,nM & Trad. & IBMDP \\
+& PgP & BCRP & & PgP & PgP & BCRP & & tight/loose \\
 \midrule
-5.0 & 9.6 & 0.53 & 15.9 & 12.9 & 8.2 & 52 & 40\,/\,4 \\
-0.9 & 8.5 & 0.53 & 2.2 & 1.1 & 14.2 & 52 & 40\,/\,4 \\
-1.7 & 1.3 & 0.54 & 1.1 & 0.8 & 1.3 & 52 & 44\,/\,4--12 \\
-21.4 & 0.7 & 0.64 & 17.4 & 19.7 & 0.8 & 52 & 40\,/\,0--4 \\
+1 & 5.0 & 9.6 & 0.53 & 15.9 & 12.9 & 8.2 & 52 & 40\,/\,4 \\
+2 & 0.9 & 8.5 & 0.53 & 2.2 & 1.1 & 14.2 & 52 & 40\,/\,4 \\
+3 & 1.7 & 1.3 & 0.54 & 1.1 & 0.8 & 1.3 & 52 & 44\,/\,4--12 \\
+4 & 21.4 & 0.7 & 0.64 & 17.4 & 19.7 & 0.8 & 52 & 40\,/\,0--4 \\
 \bottomrule
 \end{tabular*}
 \end{table}
@@ -325,7 +325,7 @@ PgP & BCRP & & PgP& PgP& BCRP&  & tight/loose \\
 \end{figure*}
 
 \paragraph{Illustrative four-compound walkthrough.}
-Table~\ref{tab:new_data_comparison} and Figure~\ref{fig:graph1} walk through four compounds chosen to span the heuristic categories above (ordered to match panels~1--4). Here, \$5{,}200 denotes the cost of the full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 for \emph{in vitro} assays), which represents the program fallback when the zero-assay QSAR heuristic is inconclusive. All dollar figures below price the recommended first batch using the assay schedule. At the strictest tolerance ($\epsilon=0$), all four plans select the decisive \emph{in vivo} $k_{\text{puu}}$ assay, costing \$4{,}000--\$4{,}400 ($15$--$23\%$ below the full panel). Once tolerance is relaxed ($\epsilon \ge 0.1$), the first-batch recommendation shifts to \emph{in vitro} proxies costing \$400 (Compounds~1 and~2), \$400--\$1{,}200 (Compound~3), and \$0--\$400 (Compound~4, where the prior already satisfies $\tau=0.9$ at $\epsilon=0.17$). Because this four-compound walkthrough retained each candidate's own record in the $220$-compound pool (Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}), it serves strictly to illustrate how first-batch recommendations vary along a single compound's tolerance front rather than as held-out predictive evidence. The leave-one-out population sweep below provides held-out evaluation across all $220$ compounds.
+Table~\ref{tab:new_data_comparison} and Figure~\ref{fig:graph1} walk through Compounds~1--4 across the three QSAR regimes above. Here, \$5{,}200 denotes the cost of the full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 for \emph{in vitro} assays), which represents the program fallback when the zero-assay QSAR heuristic is inconclusive. All dollar figures below price the recommended first batch using the assay schedule. At the strictest tolerance ($\epsilon=0$), all four plans select the decisive \emph{in vivo} $k_{\text{puu}}$ assay, costing \$4{,}000--\$4{,}400 ($15$--$23\%$ below the full panel). Once tolerance is relaxed, the first-batch recommendation shifts to \emph{in vitro} proxies costing \$400 for Compounds~1 and~2 ($\epsilon \ge 0.1$), \$0--\$400 for Compound~4 ($\epsilon \ge 0.1$, where the prior already satisfies $\tau=0.9$ at $\epsilon=0.17$), and \$400--\$1{,}200 for Compound~3 ($\epsilon \ge 0.3$, after retaining $k_{\text{puu}}$ at $\epsilon=0.1$ and $0.2$). Because this four-compound walkthrough retained each candidate's own record in the $220$-compound pool (Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}), it serves strictly to illustrate how first-batch recommendations vary along a single compound's tolerance front rather than as held-out predictive evidence. The leave-one-out population sweep below provides held-out evaluation across all $220$ compounds.
 
 \paragraph{Population-level analysis.}
 To evaluate held-out planning across the full cohort, we ran IBMDP on all $N=220$ compounds under leave-one-out holdout (removing each candidate's own record from the similarity pool; note that this prevents self-retrieval only, not close structural analogs, as detailed in Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}). For each compound we swept $\epsilon \in \{0.0, 0.1, \dots, 1.0\}$ at a reduced search budget ($N_e=10$, $n_{\text{itr}}=2{,}000$; Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{} verifies on the released surrogate that the population cost medians are stable to the $n_{\text{itr}}$ reduction, though individual loose-tolerance batches vary across seeds and $N_e=50\to10$ was not separately swept).

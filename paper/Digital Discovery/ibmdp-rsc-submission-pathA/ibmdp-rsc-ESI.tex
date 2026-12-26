@@ -229,6 +229,7 @@ PgP, P-glycoprotein;
 BCRP, Breast Cancer Resistance Protein;
 $k_{\text{puu}}$, the unbound brain-to-plasma partition coefficient measured by the \emph{in vivo} confirmatory assay;
 MRT, mean residence time;
+ADMET, absorption, distribution, metabolism, excretion and toxicity;
 ADME/PK, absorption, distribution, metabolism and excretion / pharmacokinetics.
 Mathematical symbols are collected in the global notation reference, Section~\ref{appendix:notation}.
 
@@ -521,7 +522,7 @@ Table~\ref{tab:framework_differences} summarizes the distinctions between IBMDP 
 
 \begin{table}[ht]
 \centering
-\caption{Fundamental distinctions between IBMDP and the model-based, Bayesian-RL and Bayesian-experimental-design frameworks it is compared against. The middle column characterizes those families; it is not a claim about model-free RL (Q-learning, DQN, PPO, SAC and the like), which learns no transition model and maintains no belief, and which is discussed separately under Limitations in the main text.}
+\caption{Fundamental distinctions between IBMDP and the model-based, Bayesian-RL and Bayesian-experimental-design frameworks it is compared against. The middle column characterizes those families; it is not a claim about model-free RL (Q-learning, DQN, PPO, SAC and the like), which learns no transition model and maintains no belief, and which is discussed separately in the Discussion of the main text.}
 \label{tab:framework_differences}
 \vspace{6pt}
 \small
@@ -591,7 +592,7 @@ Unlike standard RL and BED---and unlike molecule- or condition-level active lear
 \subsection{Why Direct Benchmarking Against Standard RL is Not Straightforward}
 \label{appendix:benchmarking_prerequisites}
 
-Direct benchmarking against standard model-based RL, Bayesian RL, BO, and exact POMDP frameworks is not straightforward, because each requires an input data format that does not exist in the static historical database setting IBMDP addresses; a head-to-head comparison would have to grant one side an input the other lacks. (By contrast, sampling-based online POMDP solvers and static-table diagnostic or active feature-acquisition methods---including nonparametric nearest-neighbor oracles~\citep{valancius2024aco} and regularized tabular search~\citep{bayerzubek2005integrating}---do accept static historical tables, but require either sharing IBMDP's own similarity sampler or adapting their single-feature loss/budget objectives to parallel batching and $H(s_T)\le\epsilon$, $L(s_t)\ge\tau$ state constraints, as noted under Limitations in the main text.)
+Direct benchmarking against standard model-based RL, Bayesian RL, BO, and exact POMDP frameworks is not straightforward, because each requires an input data format that does not exist in the static historical database setting IBMDP addresses; a head-to-head comparison would have to grant one side an input the other lacks. (By contrast, sampling-based online POMDP solvers and static-table diagnostic or active feature-acquisition methods, including nonparametric nearest-neighbor oracles~\citep{valancius2024aco} and regularized tabular search~\citep{bayerzubek2005integrating}, do accept static historical tables, but require either sharing IBMDP's own similarity sampler or adapting their single-feature loss/budget objectives to parallel batching and $H(s_T)\le\epsilon$, $L(s_t)\ge\tau$ state constraints, as noted in the Discussion of the main text.)
 
 \subsubsection{Prerequisites Absent in This Setting}
 

@@ -336,30 +336,35 @@ Figure~\ref{fig:cns220} tracks how often held-out plans select the decisive \emp
 \begin{table}[!tb]
 \centering
 \small
-\caption{Breakdown of the $N=220$ CNS cohort across the five mutually exclusive QSAR categories and first-batch \emph{in vivo} $k_{\text{puu}}$ confirmation counts under leave-one-out planning at $\epsilon=0$. ``Rule'' gives the zero-assay QSAR heuristic decision (within MID, $59$ compounds are inconclusive and default to the \$5{,}200 panel, while $37$ with one QSAR $>4$ are rejected). The rightmost columns compare $\epsilon=0$ $k_{\text{puu}}$ selection on truly brain-penetrant (``Good,'' $k_{\text{puu}}>0.5$; $88$ total) versus poor (``Bad,'' $k_{\text{puu}}\le0.5$; $132$ total) compounds (for Q1, already advanced by QSAR, the pooled $44/48$ total across $29$ good and $19$ bad is shown). Outside Q1, $\epsilon=0$ selects $k_{\text{puu}}$ at nearly identical rates on good ($48/59$, $81\%$) and bad ($93/113$, $82\%$) compounds, reflecting cohort-wide confirmation rather than selective enrichment (Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}).}
+\caption{Leave-one-out first-batch \emph{in vivo} $k_{\text{puu}}$ confirmation counts at $\epsilon=0$ across the five mutually exclusive QSAR categories ($N=220$ CNS cohort; Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}). ``QSAR rule'' gives the zero-assay heuristic decision; ``Good'' denotes $k_{\text{puu}}>0.5$ ($88$ total) and ``Bad'' denotes $k_{\text{puu}}\le0.5$ ($132$ total).\textsuperscript{a}}
 \label{tab:cns_categories}
 \vspace{4pt}
 \scriptsize
 \setlength{\tabcolsep}{1.5pt}
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllccc@{}}
 \toprule
-\makecell[l]{\textbf{QSAR}\\\textbf{cat.}} & \textbf{Criterion} & \textbf{Rule} & \textbf{$N$} & \makecell{\textbf{Good} $k_{\text{puu}}$\\\textbf{rec.\ ($\epsilon{=}0$)}} & \makecell{\textbf{Bad} $k_{\text{puu}}$\\\textbf{rec.\ ($\epsilon{=}0$)}} \\
+& & & & \multicolumn{2}{c}{\textbf{First-batch $k_{\text{puu}}$ ($\epsilon{=}0$)}} \\
+\cmidrule(lr){5-6}
+\textbf{Cat.} & \textbf{QSAR criterion} & \textbf{QSAR rule} & \textbf{$N$} & \textbf{Good} & \textbf{Bad} \\
 \midrule
-Q1  & PgP\,$<2$, BCRP\,$<2$ & Advance & 48  & \multicolumn{2}{c}{44/48 (92\%; 29G, 19B)} \\
+Q1  & PgP\,$<2$, BCRP\,$<2$ & Advance & 48  & \multicolumn{2}{c}{44/48 (92\%)\textsuperscript{a}} \\
 Q2  & PgP\,$<2$, BCRP\,$>4$ & Reject  & 17  & 5/7 (71\%)   & 9/10 (90\%) \\
 Q3  & PgP\,$>4$, BCRP\,$<2$ & Reject  & 25  & 5/8 (63\%)   & 16/17 (94\%) \\
 Q4  & PgP\,$>4$, BCRP\,$>4$ & Reject  & 34  & 4/8 (50\%)   & 18/26 (69\%) \\
-MID & $\ge 1$ in $[2,4]$    & 59 inc./37 rej. & 96 & 34/36 (94\%) & 50/60 (83\%) \\
+MID & Any in $[2,4]$        & 59 inc./37 rej. & 96 & 34/36 (94\%) & 50/60 (83\%) \\
 \midrule
-\textbf{Non-Q1} & Not advanced & Inc./reject & \textbf{172} & \textbf{48/59 (81\%)} & \textbf{93/113 (82\%)} \\
-\textbf{Total}  & Full cohort  &  & \textbf{220} & \multicolumn{2}{c}{\textbf{185/220 (84\%; 88G, 132B)}} \\
+Q2--Q4 & Corner rejects & Reject & 76 & 14/23 (61\%) & 43/53 (81\%) \\
+\textbf{Non-Q1} & Outside Q1 & Inc./reject & \textbf{172} & \textbf{48/59 (81\%)} & \textbf{93/113 (82\%)} \\
+\textbf{Total}  & Full cohort &  & \textbf{220} & \multicolumn{2}{c}{\textbf{185/220 (84\%)\textsuperscript{a}}} \\
 \bottomrule
 \end{tabular*}
+\vspace{3pt}
+\raggedright{\sffamily\fontsize{6.6}{8.0}\selectfont\textsuperscript{a}\,Q1 is already advanced by the QSAR rule ($29$ Good, $19$ Bad); its $\epsilon=0$ confirmation count ($44/48$) and the full-cohort total ($185/220$; $88$ Good, $132$ Bad) are reported pooled. Within MID ($36$ Good, $60$ Bad), $27$ Good compounds fall in the inconclusive subset ($N=59$, defaulting to the \$5{,}200 panel) and $9$ in the rejected subset ($N=37$, giving $23+9=32$ QSAR-rejected Good compounds overall).\par}
 \end{table}
 
-Table~\ref{tab:cns_categories} compares how the QSAR rule and IBMDP's strict confirmation regime ($\epsilon=0$) distribute across the $88$ truly brain-penetrant (``Good,'' $k_{\text{puu}}>0.5$) and $132$ poor (``Bad,'' $k_{\text{puu}}\le0.5$) compounds (visualized in Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}). Two-thirds of the truly good compounds in the archive ($59$ of $88$, including $36$ in MID) fall outside Q1 ($32$ explicitly rejected by QSAR and $27$ left inconclusive), illustrating why fixed efflux cutoffs risk premature attrition or broad panel spending. At $\epsilon=0$, IBMDP recommends first-batch \emph{in vivo} $k_{\text{puu}}$ testing for $48$ of those $59$ non-advanced good compounds ($81.4\%$, reproducible to within $\pm 1$ compound across seeds). Two operational boundaries clarify what this coverage means:
+Table~\ref{tab:cns_categories} compares how the QSAR rule and IBMDP's strict confirmation regime ($\epsilon=0$) distribute across the $88$ truly brain-penetrant (``Good,'' $k_{\text{puu}}>0.5$) and $132$ poor (``Bad,'' $k_{\text{puu}}\le0.5$) compounds (visualized in Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}). Two-thirds of the truly good compounds in the archive ($59$ of $88$, including $36$ in MID) fall outside Q1 ($32$ explicitly rejected by QSAR, comprising $23$ in Q2--Q4 and $9$ within MID, and $27$ left inconclusive within MID), illustrating why fixed efflux cutoffs risk premature attrition or broad panel spending. At $\epsilon=0$, IBMDP recommends first-batch \emph{in vivo} $k_{\text{puu}}$ testing for $48$ of those $59$ non-advanced good compounds ($81.4\%$, reproducible to within $\pm 1$ compound across seeds). Two operational boundaries clarify what this coverage means:
 \begin{enumerate}[leftmargin=*,nosep]
-    \item \textbf{Cohort-wide confirmation rather than selective rescue at $\epsilon=0$:} Table~\ref{tab:cns_categories} shows that $\epsilon=0$ also recommends \emph{in vivo} $k_{\text{puu}}$ for $93$ of the $113$ non-advanced bad compounds ($82.3\%$, alongside $44/48$ in Q1, or $185/220 = 84.1\%$ overall; the released surrogate reproduces the same pattern at $85.2\%$ good versus $83.3\%$ bad). Consequently, at $\epsilon=0$, IBMDP acts as near-blanket \emph{in vivo} confirmation across both active and inactive candidates.
+    \item \textbf{Cohort-wide confirmation rather than selective rescue at $\epsilon=0$:} Table~\ref{tab:cns_categories} shows that $\epsilon=0$ also recommends \emph{in vivo} $k_{\text{puu}}$ for $93$ of the $113$ non-advanced bad compounds ($82.3\%$, alongside $44/48$ in Q1, or $185/220 = 84.1\%$ overall; the released surrogate reproduces the same pattern at $85.2\%$ good versus $83.3\%$ bad). Per-quadrant good counts in Q2--Q4 are small ($7$ to $8$ each), with confirmation lower on good ($14/23 = 61\%$) than bad ($43/53 = 81\%$) corner rejects and offset by MID ($34/36 = 94\%$ versus $50/60 = 83\%$). Consequently, at $\epsilon=0$, IBMDP acts as near-blanket \emph{in vivo} confirmation across both active and inactive candidates.
     \item \textbf{Operating-point separation and missing No-Go termination:} The $\epsilon=0$ confirmation coverage (\$4{,}000 median first-batch cost) and the $\epsilon\ge0.1$ proxy regime (\$800 median first-batch cost) come from distinct operating tolerances and cannot be claimed simultaneously. Achieving net Go/No-Go cost savings at a single tolerance requires replaying multi-step recommendations through an explicit early No-Go stopping rule across both good and bad compounds (Section~\ref{sec:conclusions} and Section~\esiref{appendix:scope_nogo} of the SI\textsuperscript{\dag}{}); on this CNS cohort, the current MDP terminates only on $L(s)\ge\tau$ without a No-Go exit, and the \emph{in vitro} PgP/BCRP efflux proxies carry only modest incremental discrimination for $k_{\text{puu}}$ beyond free QSAR priors.
 \end{enumerate}
 

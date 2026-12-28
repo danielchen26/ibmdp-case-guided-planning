@@ -312,7 +312,7 @@ def panel_d():
     tx = x + 126
     label(tx, y + 114, "plurality vote across runs\ngives the MLASP (bold)",
           ha="left", color=PROXY, linespacing=1.3)
-    label(tx, y + 88, "uncertainty ≤ $\\epsilon$:", ha="left", fs=FS_SYM,
+    label(tx, y + 88, "$H(s)$ ≤ $\\epsilon$ and $L(s)$ ≥ $\\tau$:", ha="left", fs=FS_SYM,
           color=ACCENT)
     label(tx + 5, y + 77, "stop testing", ha="left")
     label(tx, y + 58, "otherwise:", ha="left", fs=FS_SYM, color=ACCENT)

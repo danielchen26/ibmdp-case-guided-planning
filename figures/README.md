@@ -47,19 +47,22 @@ larger size, and why Figure 1 is re-laid-out rather than rescaled.
 ### Main Figure 2 — four-panel ensemble Pareto fronts
 
 ```bash
-julia --project=. figures/fig2_fronts.jl \
-    --s1 figures/data/fig2_panel1_ensemble_tau0.9.csv --k1 0.529 \
-    --s2 figures/data/fig2_panel2_ensemble_tau0.9.csv --k2 0.534 \
-    --s3 figures/data/fig2_panel3_ensemble_tau0.9.csv --k3 0.541 \
-    --s4 figures/data/fig2_panel4_ensemble_tau0.9.csv --k4 0.640 \
-    --out replotted.pdf
+python3 figures/fig2_fronts_1col.py
 ```
 
-Prints `N_e` and the vote-share range for each panel; all four report
-`N_e = 50`. The `--k` values are panel-title labels only; they enter no
-computation. They are the four compounds' measured k_puu to three decimals, the
-form the manuscript itself prints on these panel titles. Table 1 of the
-manuscript reports the same four values rounded to two decimals.
+Renders the full-column `4×1` single-column PDF (`3.42 × 6.80 in`, 1.0× print
+scale) directly to `paper/Digital Discovery/ibmdp-rsc-submission-pathA/figs/replotted.pdf`,
+aligning Compounds 1–4 one-to-one with QSAR quadrants Q1–Q4 while reading the
+unchanged CSV filenames in `figures/data/`:
+
+- Compound 1 (Q1, `k_puu = 0.541`) ← `fig2_panel3_ensemble_tau0.9.csv`
+- Compound 2 (Q2, `k_puu = 0.534`) ← `fig2_panel2_ensemble_tau0.9.csv`
+- Compound 3 (Q3, `k_puu = 0.640`) ← `fig2_panel4_ensemble_tau0.9.csv`
+- Compound 4 (Q4, `k_puu = 0.529`) ← `fig2_panel1_ensemble_tau0.9.csv`
+
+Table 2 of the manuscript reports the same four `k_puu` values rounded to two
+decimals. The legacy `2×2` Julia renderer (`figures/fig2_fronts.jl`) is retained
+for reference.
 
 ### Main Figure 3 — the N = 220 cohort sweep
 
@@ -97,14 +100,15 @@ surrogate sweep, so the graphic is reproducible from public files alone.
 ```bash
 python3 figures/esi_figS1_votes.py \
     --csv figures/data/fig2_panel3_ensemble_tau0.9.csv \
-    --eps 0.0 --kpuu 0.541 --label "compound 3" --tau 0.9 --out esi_ensemble_votes
+    --eps 0.0 --kpuu 0.541 --label "Compound 1, Q1" --tau 0.9 --out esi_ensemble_votes
 ```
 
 Prints `winner $P_1\,k$ at 27/50, objective 36377.6` across 7 distinct action
-sets — the numbers the ESI caption quotes, and the objective annotated in panel 3
-of main Figure 2. The script's own docstring records that the figure it replaces
-carried bar heights read off an earlier image by visual inspection, and that two
-ensembles exist at this state; only the one shipped here matches the paper.
+sets — the numbers the ESI caption quotes, and the objective annotated for
+Compound 1 (Q1) in panel 1 of main Figure 2. The script's own docstring records
+that the figure it replaces carried bar heights read off an earlier image by
+visual inspection, and that two ensembles exist at this state; only the one
+shipped here matches the paper.
 
 ### ESI Figure S2 — the two goal-likelihood floors
 

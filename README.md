@@ -103,7 +103,7 @@ julia --project=. kernel_diagnostics.jl --ratio    # all three settings paired p
 
 # Every figure, from shipped inputs.  See figures/README.md for the full commands.
 python3 figures/fig1_scheme.py --art figures/art --out IBMDP_scheme
-julia  --project=. figures/fig2_fronts.jl --s1 … --k1 0.529 …       # four panels
+python3 figures/fig2_fronts_1col.py                                # four panels (Q1-Q4)
 julia  --project=. cns220_figure.jl --results data/cns220_synthetic_ibmdp_results.csv
 python3 figures/esi_figS3_adme.py --data figures/data --out adme_tau_comparison.png
 ```

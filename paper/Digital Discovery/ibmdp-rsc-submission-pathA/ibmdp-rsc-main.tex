@@ -266,7 +266,7 @@ Because standard RL, BO, BED, and exact POMDP solvers require simulators, likeli
 \section{Results}
 \label{sec:exp_setup}
 
-We evaluate IBMDP in two complementary settings. First, Section~\ref{sec:synthetic_benchmark} validates optimal policy tracking on a controlled synthetic benchmark with a computable per-trial optimum. Second, Section~\ref{sec:cns_case_study} deploys IBMDP on an industrial central nervous system (CNS) brain-penetration assay cohort to examine practical workflow behavior and cost--tolerance trade-offs, followed by a brief transferability sanity check on a public multi-species pharmacokinetics panel.
+We evaluate IBMDP across three settings. First, Section~\ref{sec:synthetic_benchmark} validates optimal policy tracking on a controlled synthetic benchmark with a computable per-trial optimum. Second, Section~\ref{sec:cns_case_study} deploys IBMDP on an industrial central nervous system (CNS) brain-penetration assay cohort to examine practical workflow behavior and cost--tolerance trade-offs. Third, Section~\ref{sec:public_transferability} evaluates transferability on a public multi-species pharmacokinetics panel.
 
 \subsection{Simulation with synthetic data}
 \label{sec:synthetic_benchmark}
@@ -400,8 +400,9 @@ Table~\ref{tab:cns_categories} compares how the QSAR rule and IBMDP's strict con
     \item \textbf{Operating-point separation and missing No-Go termination:} The $\epsilon=0$ confirmation coverage (\$4{,}000 median first-batch cost) and the $\epsilon\ge0.1$ proxy regime (\$800 median first-batch cost) come from distinct operating tolerances and cannot be claimed simultaneously. Achieving net Go/No-Go cost savings at a single tolerance requires replaying multi-step recommendations through an explicit early No-Go stopping rule across both good and bad compounds (Section~\ref{sec:conclusions} and Section~\esiref{appendix:scope_nogo} of the SI\textsuperscript{\dag}{}); on this CNS cohort, the current MDP terminates only on $L(s)\ge\tau$ without a No-Go exit, and the \emph{in vitro} PgP/BCRP efflux proxies carry only modest incremental discrimination for $k_{\text{puu}}$ beyond free QSAR priors.
 \end{enumerate}
 
-\paragraph{Transferability sanity check on public clearance data.}
-To confirm that the same workflow transfers outside the proprietary CNS archive, we ran a supplementary sanity check on a public multi-species pharmacokinetics panel pairing inexpensive rat and dog clearance proxies with costly human clearance ($10\times$ price spread; Section~\esiref{appendix:public_data} of the SI\textsuperscript{\dag}{}). On a representative tolerance sweep, IBMDP reproduces the same qualitative shift seen in the CNS cascade, selecting animal proxy batches at looser tolerances and switching to the decisive human clearance readout when strict zero residual uncertainty ($\epsilon=0$) is required.
+\subsection{Transferability on public data}
+\label{sec:public_transferability}
+To confirm that the same workflow transfers outside the proprietary CNS archive, we ran a supplementary evaluation on a public multi-species pharmacokinetics panel pairing inexpensive rat and dog clearance proxies with costly human clearance ($10\times$ price spread). On a representative tolerance sweep, IBMDP reproduces the same qualitative shift seen in the CNS cascade, selecting animal proxy batches at looser tolerances and switching to the decisive human clearance readout when strict zero residual uncertainty ($\epsilon=0$) is required, as detailed in Section~\esiref{appendix:public_data} of the SI\textsuperscript{\dag}{}.
 
 
 \section{Discussion}
@@ -434,10 +435,7 @@ Each assay $a_j$ carries a resource cost vector $c_j\in\mathbb{R}_{\ge0}^{n_r}$ 
 \paragraph{Uncertainty, goal likelihood, and constrained objective.}
 Given similarity weights $w_i(s_t)$ over $\mathcal{D}$ (defined below), renormalized over target-measured records as $\tilde w_i(s_t)=w_i(s_t)/\sum_{\ell\in I_g}w_\ell(s_t)$ for $i\in I_g$, we track two dimensionless functionals of the candidate's target distribution:
 \begin{equation}
-\begin{aligned}
-H(s_t)&=\frac{\sum_{i\in I_g}\tilde w_i(s_t)\,\big(g_i-\bar g(s_t)\big)^2}{\sum_{i\in I_g}\frac{1}{|I_g|}\big(g_i-\bar g_0\big)^2},\\
-\bar g(s_t)&=\sum_{i\in I_g}\tilde w_i(s_t)\,g_i,
-\end{aligned}
+H(s_t)=\frac{\sum_{i\in I_g}\tilde w_i(s_t)\big(g_i-\bar g(s_t)\big)^2}{|I_g|^{-1}\sum_{i\in I_g}\big(g_i-\bar g_0\big)^2},\;\bar g(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)g_i,
 \label{eq:state-uncertainty}
 \end{equation}
 where $\bar g_0=|I_g|^{-1}\sum_{i\in I_g}g_i$ is the unweighted cohort mean, and
@@ -497,7 +495,7 @@ T.C. conceived the study, designed the methodology, developed the IBMDP framewor
 All authors are (or were, during the period this work was conducted) employees of Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), and may hold stock and/or stock options in Merck \& Co., Inc. The authors declare no other conflicts of interest.
 
 \section*{Data availability}
-The Julia implementation of IBMDP, the VI-Theo and VI-Sim synthetic benchmark baselines, a distribution-matched synthetic surrogate of the CNS cohort, and reproduction scripts are publicly available at \url{https://github.com/danielchen26/ibmdp-case-guided-planning} (tag \texttt{v1.0.0}, commit \texttt{c56ba63}, MIT license), building on Merck's \texttt{CEEDesigns.jl}~\citep{ceedesigns2024}. The CNS case study reuses pre-existing \emph{in vitro} and \emph{in vivo} measurements from Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada) with no new experiments on live vertebrates, humans, or human samples; the complete de-identified $220$-compound assay-value matrix (omitting proprietary compound identifiers) is publicly available in \texttt{IBMDPDesigns.jl}~\citep{ibmdpdesigns2025} (commit \texttt{0a90e07}, MIT license). The public pharmacokinetic clearance dataset (Section~\esiref{appendix:public_data} of the SI\textsuperscript{\dag}) is openly available from the \texttt{QComp} repository~\citep{yang2025qcomp} (\url{https://github.com/MSDLLCpapers/QComp}). Complete dataset provenance, numerical agreement between working and public matrices, real-versus-surrogate analysis mapping, and deterministic reproduction details are provided in Section~\esiref{appendix:data_provenance} of the SI\textsuperscript{\dag}.
+The Julia implementation of IBMDP~\citep{ceedesigns2024}, the VI-Theo and VI-Sim synthetic benchmark baselines, a distribution-matched synthetic surrogate of the CNS cohort, and reproduction scripts are publicly available at \url{https://github.com/danielchen26/ibmdp-case-guided-planning} (MIT license). The CNS case study reuses pre-existing \emph{in vitro} and \emph{in vivo} measurements from Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada) with no new experiments on live vertebrates, humans, or human samples; the complete de-identified $220$-compound assay-value matrix (omitting proprietary compound identifiers) is also publicly available~\citep{ibmdpdesigns2025}. The public pharmacokinetic clearance dataset is openly available~\citep{yang2025qcomp}. Complete dataset provenance, numerical agreement between working and public matrices, real-versus-surrogate analysis mapping, and deterministic reproduction details are provided in Section~\esiref{appendix:data_provenance} of the SI\textsuperscript{\dag}.
 
 \section*{Acknowledgements}
 This work was funded by Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), as part of the authors' employment. No external funding was received. Large language model tools were used solely for language editing and polishing of the manuscript text; all theoretical contributions, methodology, experiments, and analyses are the authors' own work, and the authors take full responsibility for the content of the manuscript.

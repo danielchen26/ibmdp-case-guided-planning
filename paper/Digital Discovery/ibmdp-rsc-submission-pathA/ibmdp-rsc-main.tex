@@ -1,0 +1,508 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Official Royal Society of Chemistry (RSC) Article Template       %%
+%% Formatted for submission to RSC Digital Discovery                %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[twoside,twocolumn,9pt]{article}
+\usepackage{extsizes}
+\usepackage[super,sort&compress,comma]{natbib}
+\usepackage[version=3]{mhchem}
+\usepackage[left=1.5cm, right=1.5cm, top=1.785cm, bottom=2.0cm]{geometry}
+\usepackage{balance}
+\usepackage{mathptmx}
+\usepackage{sectsty}
+\usepackage{graphicx}
+\usepackage{lastpage}
+\usepackage[format=plain,justification=justified,singlelinecheck=false,font={stretch=1.125,small,sf},labelfont=bf,labelsep=space]{caption}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{fnpos}
+\usepackage[english]{babel}
+\addto{\captionsenglish}{%
+  \renewcommand{\refname}{References}
+}
+\usepackage{array}
+\usepackage[defaultsans]{droidsans}
+\usepackage{charter}
+\usepackage[T1]{fontenc}
+\usepackage[usenames,dvipsnames]{xcolor}
+\usepackage{setspace}
+\usepackage[compact]{titlesec}
+
+%%%% Additional mathematical, table, and algorithm packages required by manuscript
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\captionsetup[ruled]{font={stretch=1.125,small,sf},labelfont=bf}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\theoremstyle{plain}%
+\newtheorem{theorem}{Theorem}%
+\newtheorem{proposition}[theorem]{Proposition}%
+\theoremstyle{definition}%
+\newtheorem{example}{Example}%
+\newtheorem{definition}{Definition}%
+\theoremstyle{remark}%
+\newtheorem{remark}{Remark}%
+
+\setlength{\emergencystretch}{3em}% absorb rare long-token overfulls in narrow columns
+
+%%%% Cross-file references into the Supplementary Information (SI).
+\makeatletter
+\newcommand{\xrfb}[2]{%
+  \@ifundefined{ibmdp@fb@#1}{}%
+    {\PackageError{ibmdp-xr}{Duplicate \string\xrfb\space registration for `#1'}{}}%
+  \expandafter\gdef\csname ibmdp@fb@#1\endcsname{#2}%
+}%
+\def\ibmdp@firstofmany#1#2\@nil{#1}%
+\DeclareRobustCommand{\ibmdpxr}[1]{%
+  \@ifundefined{r@#1}%
+    {\@ifundefined{ibmdp@fb@#1}%
+       {\ref*{#1}}%
+       {\csname ibmdp@fb@#1\endcsname
+        \PackageWarning{ibmdp-xr}{Label `#1' did not resolve -- either the peer
+          .aux is absent from this directory, or the label has been renamed or
+          removed in the peer document. Typeset the registered value
+          `\csname ibmdp@fb@#1\endcsname' instead}}}%
+    {\@ifundefined{ibmdp@fb@#1}{}%
+       {\edef\ibmdp@got{\expandafter\expandafter\expandafter\ibmdp@firstofmany
+                          \csname r@#1\endcsname\@nil}%
+        \edef\ibmdp@want{\csname ibmdp@fb@#1\endcsname}%
+        \ifx\ibmdp@got\ibmdp@want\else
+          \PackageWarning{ibmdp-xr}{Registered fallback for `#1' is
+            `\ibmdp@want' but the peer .aux now says `\ibmdp@got';
+            update the \string\xrfb\space registry}%
+        \fi}%
+     \ref*{#1}}%
+}%
+\makeatother
+\newcommand{\esiref}[1]{\ibmdpxr{#1}}%
+\newcommand{\mainref}[1]{\ibmdpxr{#1}}%
+\newcommand{\esieqref}[1]{\textup{(\ibmdpxr{#1})}}%
+\newcommand{\maineqref}[1]{\textup{(\ibmdpxr{#1})}}%
+
+\xrfb{appendix:pomdp}{S1}%
+\xrfb{appendix:convergence_guarantees}{S1.6}%
+\xrfb{appendix:objective_vs_price}{S2.1}%
+\xrfb{appendix:hyperparameters}{S2.2}%
+\xrfb{appendix:computational_complexity}{S2.3}%
+\xrfb{appendix:data_provenance}{S2.4}%
+\xrfb{appendix:framework_comparison}{S3}%
+\xrfb{appendix:benchmark}{S4}%
+\xrfb{appendix:vi_theo}{S4.2}%
+\xrfb{appendix:vi_sim}{S4.3}%
+\xrfb{appendix:consistency_full}{S4.6}%
+\xrfb{appendix:protocol_metrics}{S4.7}%
+\xrfb{appendix:results}{S4.8}%
+\xrfb{appendix:public_data}{S5}%
+\xrfb{appendix:limitations}{S6}%
+\xrfb{appendix:scope_nogo}{S6.1}%
+\xrfb{appendix:coverage_similarity}{S6.2}%
+\xrfb{appendix:kernel_locality}{S6.3}%
+\xrfb{appendix:hyperparameter_sensitivity}{S6.4}%
+\xrfb{appendix:benchmark_comparators}{S6.5}%
+\xrfb{appendix:enterprise_scalability}{S6.6}%
+\xrfb{appendix:notation}{S7}%
+\xrfb{alg:Ensemble-IBMDP}{S1}%
+\xrfb{fig:esi_cns220_full}{S4}%
+\usepackage{xr-hyper}%
+\makeatletter
+\let\IBMDPsaved@bibcite\bibcite
+\let\bibcite\@gobbletwo
+\externaldocument{ibmdp-rsc-ESI}%
+\let\bibcite\IBMDPsaved@bibcite
+\makeatother
+
+\usepackage[hidelinks]{hyperref}
+\hypersetup{%
+  pdftitle={Case-Guided Sequential Assay Planning in Drug Discovery},%
+  pdfauthor={Tianchi Chen; Jan B\'ima; Sean L. Wu; Otto Ritter; Bingjia Yang; Xiang Yu},%
+}%
+
+\definecolor{cream}{RGB}{222,217,201}
+
+\begin{document}
+
+\pagestyle{fancy}
+\thispagestyle{plain}
+\fancypagestyle{plain}{
+%%%HEADER%%%
+\renewcommand{\headrulewidth}{0pt}
+}
+%%%END OF HEADER%%%
+
+%%%PAGE SETUP - Official RSC template%%%
+\makeFNbottom
+\makeatletter
+\renewcommand\LARGE{\@setfontsize\LARGE{15pt}{17}}
+\renewcommand\Large{\@setfontsize\Large{12pt}{14}}
+\renewcommand\large{\@setfontsize\large{10pt}{12}}
+\renewcommand\footnotesize{\@setfontsize\footnotesize{7pt}{10}}
+\makeatother
+
+\renewcommand{\thefootnote}{\fnsymbol{footnote}}
+\renewcommand\footnoterule{\vspace*{1pt}%
+\color{cream}\hrule width 3.5in height 0.4pt \color{black}\vspace*{5pt}}
+\setcounter{secnumdepth}{3}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\dblfloatpagefraction}{0.75}
+
+\makeatletter
+\renewcommand\@biblabel[1]{#1}
+\renewcommand\@makefntext[1]%
+{\noindent\makebox[0pt][r]{\@thefnmark\,}#1}
+\makeatother
+\renewcommand{\figurename}{\small{Fig.}~}
+\sectionfont{\sffamily\Large}
+\subsectionfont{\normalsize}
+\subsubsectionfont{\bf}
+\setstretch{1.125}
+\setlength{\skip\footins}{0.8cm}
+\setlength{\footnotesep}{0.25cm}
+\setlength{\jot}{10pt}
+\titlespacing*{\section}{0pt}{4pt}{4pt}
+\titlespacing*{\subsection}{0pt}{15pt}{1pt}
+%%%END OF PAGE SETUP%%%
+
+%%%FOOTER%%%
+\fancyfoot{}
+\fancyfoot[LO,RE]{\vspace{-7.1pt}\includegraphics[height=9pt]{head_foot/LF}}
+\fancyfoot[CO]{\vspace{-7.1pt}\hspace{12.9cm}\includegraphics{head_foot/RF}}
+\fancyfoot[CE]{\vspace{-7.2pt}\hspace{-14.2cm}\includegraphics{head_foot/RF}}
+\fancyfoot[RO]{\footnotesize{\sffamily{1--\pageref{LastPage} ~\textbar  \hspace{2pt}\thepage}}}
+\fancyfoot[LE]{\footnotesize{\sffamily{\thepage~\textbar\hspace{3.45cm} 1--\pageref{LastPage}}}}
+\fancyhead{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\arrayrulewidth}{1pt}
+\setlength{\columnsep}{6.5mm}
+\setlength\bibsep{0.5pt}
+%%%END OF FOOTER%%%
+
+%%%FIGURE SETUP%%%
+\makeatletter
+\newlength{\figrulesep}
+\setlength{\figrulesep}{0.5\textfloatsep}
+
+\newcommand{\topfigrule}{\vspace*{-1pt}%
+\noindent{\color{cream}\rule[-\figrulesep]{\columnwidth}{1.5pt}} }
+
+\newcommand{\botfigrule}{\vspace*{-2pt}%
+\noindent{\color{cream}\rule[\figrulesep]{\columnwidth}{1.5pt}} }
+
+\newcommand{\dblfigrule}{\vspace*{-1pt}%
+\noindent{\color{cream}\rule[-\figrulesep]{\textwidth}{1.5pt}} }
+
+\makeatother
+%%%END OF FIGURE SETUP%%%
+
+%%%TITLE, AUTHORS AND ABSTRACT%%%
+\twocolumn[
+  \begin{@twocolumnfalse}
+{\includegraphics[height=30pt]{head_foot/journal_name}\hfill\raisebox{0pt}[0pt][0pt]{\includegraphics[height=55pt]{head_foot/RSC_LOGO_CMYK}}\\[1ex]
+\includegraphics[width=\textwidth]{head_foot/header_bar}}\par
+\vspace{1em}
+\sffamily
+\begin{tabular}{m{4.5cm} p{13.1cm} }
+
+\includegraphics{head_foot/DOI} & \noindent\LARGE{\textbf{Case-Guided Sequential Assay Planning in Drug Discovery$^\dag$}} \\
+\vspace{0.3cm} & \vspace{0.3cm} \\
+
+ & \noindent\large{Tianchi Chen,$^{\ast}$\textit{$^{a}$} Jan B{\'\i}ma,\textit{$^{b}$} Sean L. Wu,\textit{$^{a}$} Otto Ritter,\textit{$^{b}$} Bingjia Yang,\textit{$^{c}$} and Xiang Yu$^{\ast}$\textit{$^{c}$}} \\
+
+\includegraphics{head_foot/dates} & \noindent\normalsize{Early drug discovery relies on tiered assay cascades where fast and cheap \emph{in silico} priors and \emph{in vitro} proxies are only moderately predictive, whereas decisive \emph{in vivo} studies are slow and costly. While most sequential design tools in drug discovery select which \emph{molecules} to test next in a fixed assay, assay-cascade planning requires adaptive \emph{per-compound assay selection} without mechanistic simulators or logged decision trajectories. We introduce the Implicit Bayesian Markov Decision Process (IBMDP), a structure-free, case-guided planning framework for early-discovery assay cascades. IBMDP uses historical assay records directly as an evolving Bayesian belief and transition sampler inside ensemble Monte Carlo Tree Search, integrating free QSAR priors, parallel assay batching, and Go-likelihood and uncertainty constraints to generate tunable spend-versus-confidence plans. On a controlled synthetic benchmark with a shifting theoretical optimum, IBMDP recovers the optimal assay in $91\%$ of trials (versus $46.5\%$ random chance). On an industrial central nervous system cohort ($N=220$, leave-one-out evaluation), strict zero-uncertainty tolerance ($\epsilon=0$) places the decisive \emph{in vivo} brain-penetration ($k_{\text{puu}}$) assay in the first batch for ${\sim}84\%$ of compounds across active and inactive classes, whereas looser tolerances ($\epsilon\ge 0.1$) shift the median first batch to inexpensive \emph{in vitro} proxies. This sharp shift reflects the modest predictive value the \emph{in vitro} efflux proxies add beyond free QSAR priors in this cohort. Together, these results demonstrate how IBMDP turns static experimental archives directly into uncertainty-aware sequential plans, providing a practical adaptive decision framework for early drug discovery.} \\
+
+\end{tabular}
+
+ \end{@twocolumnfalse} \vspace{0.6cm}
+
+  ]
+%%%END OF TITLE, AUTHORS AND ABSTRACT%%%
+
+%%%FONT SETUP%%%
+\renewcommand*\rmdefault{bch}\normalfont\upshape
+\rmfamily
+\section*{}
+\vspace{-1cm}
+
+%%%FOOTNOTES%%%
+\footnotetext{\textit{$^{a}$~Decision Science, Merck \& Co., Inc., Rahway, NJ, USA. E-mail: tianchi.chen@merck.com}}
+\footnotetext{\textit{$^{b}$~Decision Science, MSD, Czech Republic.}}
+\footnotetext{\textit{$^{c}$~Pharmacokinetics, Dynamics, Metabolism \& Bioanalytical, Merck \& Co., Inc., Rahway, NJ, USA. E-mail: xiang.yu2@merck.com}}
+\footnotetext{\dag~Supplementary Information (SI) available: the POMDP correspondence of the implicit belief update and its convergence properties; hyperparameter selection, planner budgets, ensemble pseudocode, computational complexity, and data provenance and reproducibility details; a method-by-method comparison with related frameworks; the full synthetic benchmark (generative model, theoretical and similarity-based value-iteration derivations, consistency analysis, protocol and results); the public-dataset clearance study; methodological scope, modeling assumptions, kernel locality, and technical limitations; and a global notation reference (Tables S1--S8, Figures S1--S4, Algorithm S1). See DOI: 10.1039/XXXXXXXX}
+%%%END OF FOOTNOTES%%%
+
+%%%MAIN TEXT%%%
+\section{Introduction}\label{sec:introduction}
+Advancing a small-molecule candidate through early drug discovery requires navigating tiered assay cascades under tight budget, material, and timeline constraints \citep{paul2010improve, hughes2011principles}. Rather than measuring a single endpoint, discovery teams must weigh multiple coupled facets of developability, including potency and absorption, distribution, metabolism, excretion, and toxicity (ADMET) \citep{segall2012mpo}, across assays with sharply asymmetric costs and informativeness. High-throughput \emph{in vitro} transporter or stability assays are fast and inexpensive but often only moderately predictive of downstream behavior, whereas \emph{in vivo} pharmacokinetic and tissue-distribution studies are slow and costly yet decisive for Go/No-Go progression. Although project teams routinely begin with free \emph{in silico} quantitative structure--activity relationship (QSAR) predictions alongside historical archives of previously profiled compounds, day-to-day testing still largely follows fixed, threshold-based playbooks. When QSAR signals conflict or fall in intermediate zones, rigid heuristics either trigger premature attrition or default to running entire confirmatory panels, motivating data-driven decision support for a practical laboratory question: \emph{given the evidence accumulated for a candidate so far, which batch of assays should we run next, and when is our confidence sufficient to stop?}
+\begin{figure}[!t]
+\centering
+    \includegraphics[width=\columnwidth]{figs/IBMDP_scheme.pdf}
+    \caption{The IBMDP planning cycle. Measured outcomes feed back along the left arrow. \textbf{(a)} Candidate and assay menu (central nervous system, CNS, schedule in Section~\ref{sec:cns_case_study}: \$400 \emph{in vitro}, \$4{,}000 \emph{in vivo} $k_{\text{puu}}$). \textbf{(b)} Historical records are reweighted by a variance-normalized kernel; sampling $D_s$ yields simulated outcomes $\Delta S$ without a simulator (Eq.~\eqref{eq:transition-prob}). \textbf{(c)} Independently seeded Monte Carlo Tree Search (MCTS) runs return cost--tolerance fronts. \textbf{(d)} Plurality voting yields the Maximum-Likelihood Action-Sets Path (MLASP), stopping when $H(s)\le\epsilon$ and $L(s)\ge\tau$. Panel (d) is schematic; Figure~\ref{fig:graph1} plots negated root $Q$-value versus $\epsilon$.}
+    \label{fig:scheme}
+\end{figure}
+
+Data-driven planning has transformed adjacent stages of chemical discovery, yet leaves this per-candidate assay-cascade decision largely unaddressed. Generative models, flow networks, and reinforcement learning (RL) now guide \emph{de novo} molecular optimization and retrosynthesis \citep{gomez2018automatic, you2018graph, zhou2019optimization, wang2021multi, bengio2021flow, segler2018planning, schneider2020rethinking}, while Bayesian optimization (BO) platforms such as BayBE prioritize \emph{which molecules or reaction conditions (rows)} to test next for a fixed experimental readout in low-data regimes \citep{shahriari2015taking, griffiths2020constrained, fitzner2025baybe}, and multi-fidelity BO extends library screening by jointly selecting candidates and assay fidelities across a funnel \citep{mcdonald2025multifidelity}. Once a specific compound is on the bench, however, ADMET teams face \emph{per-compound adaptive assay (column) selection}: deciding which costly measurements to acquire for that single molecule. Within the chemical sciences, the closest precedent is Bayesian-network Integrated Testing Strategies in toxicology, which use single-step value of information to select adaptive \emph{in vitro} tests and stop once confidence thresholds are reached \citep{jaworska2015bayesian}; however, those strategies require hand-engineered mechanistic Adverse Outcome Pathway causal graphs and discretized potency bins that rarely exist for continuous early-discovery ADMET endpoints.
+
+Formal frameworks for multi-step sequential decision-making under uncertainty, widely applied to clinical treatment policies and trial design \citep{puterman1994markov, alagoz2010markov, abbas2007clinical, bennett2013artificial, escandell2014optimization, eghbali2019markov, coronato2020reinforcement}, also cannot be applied off the shelf to pharmaceutical assay archives. Model-based RL \citep{sutton2018reinforcement, kaiser2019model, moerland2023model}, kernel-based RL \citep{ormoneit2002kernel, kveton2012kernel, xu2007kernel}, Bayesian RL such as posterior sampling \citep{osband2013more, ghavamzadeh2015bayesian, agrawal2017posterior}, classical and implicit Bayesian experimental design (BED) \citep{chaloner1995bayesian, rainforth2024modern, kleinegesse2020bayesian, kleinegesse2021gradient, ivanova2021implicit, blau2022optimizing}, and constrained or partially observable Markov decision process (POMDP) solvers, including online Monte Carlo Tree Search (MCTS) planners that estimate cost--utility Pareto curves under cumulative cost budgets \citep{kaelbling1998planning, achiam2017constrained, kurecka2025threshold}, all presuppose an input that static discovery databases lack: a queryable mechanistic simulator, an explicit parametric likelihood, or logged step-by-step transition trajectories $(s,a,s')$. Historical ADMET repositories store only static compound--assay outcome tables, with no simulator to generate counterfactual assay results and no record of intermediate decision trajectories.
+
+Operating directly on a static feature--outcome table without a simulator or logged trajectories has been studied in machine learning and psychometrics under sequential diagnosis, test-time active feature acquisition, and computerized adaptive testing \citep{wainer2000cat, aronsson2026survey}, yet existing formulations stop short of operational ADMET assay cascades. Early diagnostic MDPs solved with regularized, non-greedy $\text{AO}^\ast$ search operate over discrete single-test count tables \citep{bayerzubek2005integrating}; modern deep RL policies, partial variational autoencoders, discriminative mutual-information selectors, and classifier-coupled multi-objective MCTS \citep{shim2018joint, ma2019eddi, li2021active, gadgil2024estimating, lim2022mcts} train parametric surrogates to optimize single-feature prediction loss or cumulative budgets; and recent nonparametric nearest-neighbor methods such as the Acquisition Conditioned Oracle (ACO) \citep{valancius2024aco} avoid neural training by scoring static feature subsets as a one-shot loss oracle for a separate predictor. Early-discovery ADMET planning imposes different operational requirements: it must work structure-free on continuous multi-assay tables without discretization or causal graph engineering, fuse free \emph{in silico} QSAR prior columns at $t=0$ with higher-reliability wet-lab measurements, schedule up to $m$ assays in parallel per experimental cycle, and govern stopping by state-level Go-range feasibility ($L(s_t)\ge\tau$) and residual target uncertainty ($H(s_T)\le\epsilon$, mirroring standard-error stopping in adaptive testing \citep{wainer2000cat}) across a tunable cost--tolerance menu.
+
+Motivated by these gaps, we introduce the Implicit Bayesian Markov Decision Process (IBMDP) (Figure~\ref{fig:scheme}), a structure-free, case-guided planning framework that turns raw, continuous historical ADMET archives directly into both an evolving Bayesian belief and a multi-step Markov transition simulator. At each decision step, IBMDP assigns every historical compound a similarity weight via a variance-normalized continuous distance kernel over all features known so far (initial QSAR priors plus measured assays), forming a discrete posterior over historical prototypes that updates via Bayes' rule as new measurements arrive (a formal POMDP correspondence derived in Section~\esiref{appendix:pomdp} of the SI\textsuperscript{\dag}{}) and preserves empirical cross-assay correlations without parametric density fitting. Sampling complete assay profiles from this evolving belief drives online lookahead search via MCTS with Double Progressive Widening (MCTS-DPW) \citep{browne2012survey, couetoux2011continuous} over combinatorial assay batches. Because simulator-free case sampling trades formal regret guarantees for practical applicability on finite archives, we stabilize stochastic search pragmatically using an ensemble of independently seeded MCTS runs \citep{dietterich2000ensemble, wiering2008ensemble, zhou2012ensemble, osband2016deep, lakshminarayanan2017simple}, aggregating root recommendations by plurality vote into a Maximum-Likelihood Action-Sets Path (MLASP) across uncertainty tolerances while reporting vote shares alongside every recommendation so narrow pluralities remain visible (Sections~\esiref{appendix:convergence_guarantees} and~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}).
+
+Because standard RL, BO, BED, and exact POMDP solvers require simulators, likelihoods, or $(s,a,s')$ logs absent here, while static-table active feature-acquisition methods require adapting single-feature loss objectives to parallel batching and $(H, L)$ state constraints (Section~\esiref{appendix:framework_comparison} of the SI\textsuperscript{\dag}{}), we evaluate IBMDP through two complementary lenses that together provide, to our knowledge, the first nonparametric sequential assay-cascade planning study in a drug discovery setting.
+
+
+\section{Results}
+\label{sec:exp_setup}
+
+We evaluate IBMDP across three settings. First, Section~\ref{sec:synthetic_benchmark} validates optimal policy tracking on a controlled synthetic benchmark with a computable per-trial optimum. Second, Section~\ref{sec:cns_case_study} deploys IBMDP on an industrial central nervous system (CNS) brain-penetration assay cohort to examine practical workflow behavior and cost--tolerance trade-offs. Third, Section~\ref{sec:public_transferability} evaluates transferability on a public multi-species pharmacokinetics panel.
+
+\subsection{Simulation with synthetic data}
+\label{sec:synthetic_benchmark}
+
+\begin{table}[!b]
+\centering
+\small
+\caption{First-step policy alignment with the theoretical value-iteration oracle (VI-Theo) across $100$ randomized synthetic trials ($N=200$ compounds; $4$ candidate assays $\{3,4,5,6\}$; Wilson 95\% confidence intervals, CI). ``Mean size'' is the average unique-assay count, ``Chance'' is the random-selection hit rate ($\text{mean size}/4$), and ``Match'' is the percentage of trials containing VI-Theo's optimum (chance-adjusted paired McNemar $p=4\times10^{-6}$ for IBMDP Top-1 versus non-uniform-cost VI-Sim). ``Best fixed'' reports hindsight-best constant sets ($\{4,5,6\}$ exceeds $m=2$, serving as the size-$3$ reference for Top-1 $\cup$ Top-2, which exceeds $m=2$ in $43/100$ trials; protocol in Sections~\esiref{appendix:protocol_metrics} and~\esiref{appendix:results} of the SI\textsuperscript{\dag}{}).}
+\label{tab:policy_alignment}
+\vspace{4pt}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule\addlinespace[2pt]
+Planner & \makecell{Mean\\size} & \makecell{Chance\\(\%)} & \makecell{Match\\(\%)} & 95\% CI \\
+\midrule
+IBMDP Top-1 & 1.86 & 46.5 & 91.0 & $[83.8, 95.2]$ \\
+IBMDP Top-1 $\cup$ Top-2 & 2.42 & 60.5 & 95.0 & $[88.8, 97.8]$ \\
+VI-Sim & 1.00 & 25.0 & 35.0 & $[26.4, 44.7]$ \\
+\midrule
+Best fixed $\{5,6\}$ & 2.00 & 50.0 & 71.0 & $[61.5, 79.0]$ \\
+Best fixed $\{4,5,6\}$ & 3.00 & 75.0 & 95.0 & $[88.8, 97.8]$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Benchmark Setup.}
+Because the true link between assays is unknown in real archives, we first test IBMDP on $100$ simulated trials where the exact optimal first assay can be computed from the known data-generating model (Section~\esiref{appendix:benchmark} of the SI\textsuperscript{\dag}{}). Each trial builds a static table of $200$ compounds across six independent continuous assays whose variances increase from assay~$1$ to assay~$6$, with a target defined as a freshly weighted sum of the six assays. Assays~$1$ and~$2$ are given free at the start, mirroring QSAR priors, and the planner must choose which of the remaining four assays $\{3,4,5,6\}$ to measure first. Because informativeness depends on both each assay's random weight and its variance, the single best first assay shifts across the $100$ trials: assay~$6$ is optimal in $40$ of the $100$ trials, assay~$5$ in $31$, assay~$4$ in $24$, and assay~$3$ in $5$.
+
+In each trial, theoretical value iteration (\textbf{VI-Theo}) serves as the ground-truth oracle, solving the exact Bellman recursion under the known parameters to identify the optimal single assay. We then compare two data-driven planners that see only the $200$-compound table and never the true weights. \textbf{IBMDP} runs an ensemble of $30$ MCTS trees under equal assay costs and recommends up to two parallel assays per batch, returning its most-voted batch (\textbf{Top-1}) and the union of its top two batches (\textbf{Top-1 $\cup$ Top-2}). For contrast, deterministic similarity-based value iteration (\textbf{VI-Sim}) uses the same similarity estimator as IBMDP to pick a single assay under VI-Theo's non-uniform cost schedule. Each planner is scored on whether its recommended batch contains VI-Theo's oracle assay, benchmarked against size-matched random guessing and hindsight best fixed sets (Table~\ref{tab:policy_alignment}).
+
+\paragraph{Policy Alignment Results.}
+Across the $100$ trials (Table~\ref{tab:policy_alignment}), \textbf{IBMDP Top-1} recovers the VI-Theo oracle assay in $91.0\%$ of trials, adapting across $10$ distinct batches as the weights shift. That performance far exceeds both size-matched random guessing at $46.5\%$ and the best fixed two-assay batch $\{5,6\}$ at $71.0\%$, leaving a $20$-percentage-point adaptive margin. Adding the runner-up batch (\textbf{Top-1 $\cup$ Top-2}) lifts recovery to $95.0\%$, matching the hindsight three-assay set $\{4,5,6\}$ with fewer assays on average ($2.42$ versus $3.00$). By contrast, deterministic \textbf{VI-Sim} matches the oracle in only $35.0\%$ of trials; because VI-Sim uses non-uniform costs alongside deterministic transitions, its cost penalty pulls it toward the cheapest assay in $43$ of the $100$ trials, so the $56$-point gap reflects both differences combined rather than tree search alone. Overall, IBMDP reliably recovers the most informative assays from static $200$-compound tables before moving to the industrial CNS cascade.
+
+\subsection{Brain penetration assays: a real-world case study}
+\label{sec:cns_case_study}
+
+\paragraph{Problem Setting and Data.}
+Having verified optimal-assay tracking under known ground truth, we next deploy IBMDP on a real-world sequential assay-planning task in central nervous system (CNS) drug discovery, where the objective is to efficiently determine a compound's brain penetration potential. This property is critically dependent on the compound's ability to cross the blood-brain barrier. The decision involves selecting from cheap, fast, but less informative \emph{in vitro} transporter assays (P-glycoprotein, PgP; Breast Cancer Resistance Protein, BCRP) and a definitive but slow and expensive \emph{in vivo} assay that measures the unbound brain-to-plasma partition coefficient ($k_{\text{puu}}$).
+
+Our historical dataset, $\mathcal{D}$, comprises $N=220$ compounds with complete measurements for all relevant assays (100\,nM PgP, 1\,\textmu M PgP, 100\,nM BCRP) and the target property, $k_{\text{puu}}$. All compounds also have associated QSAR predictions, which provide initial estimates for the assay outcomes (e.g., for PgP and BCRP activity) and other relevant properties such as Mean Residence Time (MRT). The operational costs are representative program estimates for this cohort rather than published figures: \$400 and a 7-day turnaround for each \emph{in vitro} assay, and \$4{,}000 and a 21-day turnaround for the \emph{in vivo} $k_{\text{puu}}$ assay. Every dollar figure and percentage reduction reported below is relative to this schedule and would change under a different one, and only monetary cost enters the CNS objective ($\boldsymbol{\rho}=(1,0)$; see ``Reward Function'' in the Methods), so the turnaround times are contextual rather than optimized. Actions are constrained to a maximum of 3 parallel assays per step. A compound is considered to have high potential if its $k_{\text{puu}} > 0.5$ (historical $k_{\text{puu}}$ values in this archive are capped at $1.0$); this is the program-specific operational cutoff used for this cohort, applied consistently across all analyses. The cutoff is a program decision and not a property of the method: the good/bad counts and confirmation rates reported below are defined relative to it and would change under a different cutoff, whereas the cost accounting depends on the assay schedule rather than on where the cutoff sits.
+
+\begin{figure}[!tp]
+    \centering
+    \includegraphics[width=\columnwidth]{figs/replotted.pdf}
+    \caption{Planner objective--tolerance fronts returned by IBMDP for the four illustrative CNS compounds (Compounds~1--4 in Table~\ref{tab:new_data_comparison}, aligned one-to-one with QSAR quadrants Q1--Q4; $\boldsymbol{\rho}=(1,0)$, $N_e=50$, $n_{\text{itr}}=20{,}000$, $m=3$, $\tau=0.9$). Each marker shows a recommended first batch at tolerance $\epsilon$ (vertical axis), shaded by its ensemble vote share out of $50$ runs (top color bar); the red dash-dotted line tracks the plurality-vote MLASP, and batch codes (key at bottom) mark where the modal batch changes ($\emptyset$ on Compound~3 at $\epsilon=0.17$, where the prior already meets both $H(s_0)\le\epsilon$ and $L(s_0)\ge\tau$). The horizontal axis plots the ensemble mean negated MCTS root $Q$-value rather than batch price; because this internal objective combines multi-step accumulated spend with occasional non-termination penalties across rollouts (Section~\esiref{appendix:objective_vs_price} of the SI\textsuperscript{\dag}{}), Compound~1 has $7$ of $38$ points beyond the axis limit (max $1.3\times10^5$, with the clipped $\epsilon=0$ MLASP point marked by a red triangle). All dollar costs quoted in the text and Table~\ref{tab:new_data_comparison} are priced directly from the assay cost schedule.}
+    \label{fig:graph1}
+\end{figure}
+
+\paragraph{Experimental Setup.}
+At each decision step, IBMDP weighs assay spend against two quantities computed from historical analogs (defined formally in Methods, Eqs.~\eqref{eq:state-uncertainty} and~\eqref{eq:goal-likelihood}): state uncertainty $H(s)$, which measures residual variance on $k_{\text{puu}}$ scaled to the unweighted cohort variance ($H=1$ equals the full prior cohort variance and $H=0$ indicates zero spread), and goal likelihood $L(s)$, the estimated probability that $k_{\text{puu}}$ lies in the desired active range ($k_{\text{puu}}>0.5$). Planning terminates once residual uncertainty falls below a user-selected \emph{terminal uncertainty tolerance} $\epsilon\in[0,1]$ ($H(s_T)\le\epsilon$, ranging from $\epsilon=0$ requiring exact confirmation up to $\epsilon=1$ tolerating prior cohort variance) while enforcing a \emph{minimum Go-likelihood threshold} $\tau$ on accepted updates and at termination ($L(s_t)\ge\tau$, allowing $L(s_0)<\tau$, set to $\tau=0.9$ throughout this case study). To stabilize stochastic search, each compound is solved with an ensemble of $N_e$ independently seeded MCTS runs of $n_{\text{itr}}$ search iterations per run, aggregating first-batch choices at each $\epsilon$ by plurality vote into a Maximum-Likelihood Action-Sets Path (MLASP).
+
+\paragraph{Rule-Based Baseline and QSAR Categories.}
+In routine project triage, candidates are screened beforehand using fixed QSAR efflux cutoffs ($<2$ low efflux; $>4$ high efflux):
+\begin{itemize}
+    \item A compound is flagged \textbf{promising} (predicted $0.5 < k_{\text{puu}} \leq 1$) if $\text{QSAR}_{1\,\mu\text{M PgP}} < 2$ AND $\text{QSAR}_{100\,\text{nM BCRP}} < 2$.
+    \item A compound is flagged \textbf{non-promising} (rejected, predicted $k_{\text{puu}} \leq 0.5$) if $\text{QSAR}_{1\,\mu\text{M PgP}} > 4$ OR $\text{QSAR}_{100\,\text{nM BCRP}} > 4$.
+\end{itemize}
+Across the cohort, these two cutoffs partition compounds into five mutually exclusive QSAR categories (Table~\ref{tab:cns_categories}): four corner quadrants \textbf{Q1} (both QSARs $<2$; advanced as promising), \textbf{Q2} (PgP $<2$, BCRP $>4$; rejected), \textbf{Q3} (PgP $>4$, BCRP $<2$; rejected), and \textbf{Q4} (both $>4$; rejected), together with an intermediate \textbf{MID} zone ($N=96$, $44\%$ of the cohort) where at least one QSAR falls in the borderline $[2,4]$ interval (within MID, $37$ compounds whose other QSAR exceeds $4$ are rejected, whereas $59$ with neither QSAR above $4$ remain inconclusive and default to the \$5{,}200 full confirmatory panel in current practice). To illustrate how IBMDP behaves across the four corner quadrants, we first walk through one active compound ($k_{\text{puu}}>0.5$) from each quadrant (Compounds~1--4 in Table~\ref{tab:new_data_comparison} and Figure~\ref{fig:graph1}): Compound~1 (Q1, both QSARs $<2$), Compounds~2 and~3 (Q2 and Q3, conflicting QSARs with one $<2$ and the other $>4$), and Compound~4 (Q4, rejected by both QSARs despite measured $k_{\text{puu}}>0.5$).
+
+\begin{table}[!tb]
+\centering
+\small
+\caption{First-batch expense walkthrough for the four illustrative compounds (Compounds~1--4 in Figure~\ref{fig:graph1}, aligned with QSAR quadrants Q1--Q4; non-random, non-held-out cases). ``Trad.'' lists the \$5{,}200 full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 \emph{in vitro}), the program fallback when QSAR heuristics are inconclusive. ``IBMDP tight\,/\,loose'' gives the plurality-vote (MLASP) first-batch cost at $\epsilon=0$ (\emph{tight}) and across looser tolerances that omit $k_{\text{puu}}$ (\emph{loose}; Compound~3 reaches \$0 at $\epsilon=0.17$ where its prior meets $\tau=0.9$). Readout columns are dimensionless transporter efflux ratios (QSAR predictions and measured \emph{in vitro} values) and $k_{\text{puu}}$; expenses are in units of \$100.}
+\label{tab:new_data_comparison}
+\vspace{4pt}
+\scriptsize
+\setlength{\tabcolsep}{1.1pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcccccccc@{}}
+\toprule\addlinespace[2pt]
+& \multicolumn{2}{c}{QSAR} & \multicolumn{4}{c}{Assays} & \multicolumn{2}{c}{Expense ($\times$\$100)}\\
+\cmidrule(lr){2-3} \cmidrule(lr){4-7} \cmidrule(lr){8-9}
+Comp. & 1\,\textmu M & 100\,nM & $k_{\text{puu}}$ & 100\,nM & 1\,\textmu M & 100\,nM & Trad. & IBMDP \\
+& PgP & BCRP & & PgP & PgP & BCRP & & tight/loose \\
+\midrule
+1 (Q1) & 1.7 & 1.3 & 0.54 & 1.1 & 0.8 & 1.3 & 52 & 44\,/\,4--12 \\
+2 (Q2) & 0.9 & 8.5 & 0.53 & 2.2 & 1.1 & 14.2 & 52 & 40\,/\,4 \\
+3 (Q3) & 21.4 & 0.7 & 0.64 & 17.4 & 19.7 & 0.8 & 52 & 40\,/\,0--4 \\
+4 (Q4) & 5.0 & 9.6 & 0.53 & 15.9 & 12.9 & 8.2 & 52 & 40\,/\,4 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!tb]
+    \centering
+    \includegraphics[width=\columnwidth]{figs/cns220_population.pdf}
+    \caption{Leave-one-out strategy shift across all $N=220$ CNS compounds ($N_e=10$ runs, $n_{\text{itr}}=2{,}000$ iterations per run). Curves report the percentage of surviving plans selecting the decisive \emph{in vivo} $k_{\text{puu}}$ assay in the first batch across terminal uncertainty tolerances $\epsilon\in[0,1]$ for the full cohort (black dashed line; $220$ contributing compounds at $\epsilon=0$ declining to $114$ at $\epsilon=1$) and within each QSAR category (Q1--Q4 and MID, defined in Table~\ref{tab:cns_categories}). Direct $k_{\text{puu}}$ selection declines from $84.1\%$ at $\epsilon=0$ to $32.5\%$ at $\epsilon=0.1$, $15.3\%$ at $\epsilon=0.2$, and $2.8\%$ pooled over $\epsilon\ge0.5$ (small surviving denominators produce isolated spikes at high $\epsilon$; complete four-panel cost and confirmation breakdown in Figure~\esiref{fig:esi_cns220_full} of the SI\textsuperscript{\dag}{}).}
+    \label{fig:cns220}
+\end{figure}
+
+\paragraph{Illustrative four-compound walkthrough.}
+Table~\ref{tab:new_data_comparison} and Figure~\ref{fig:graph1} walk through Compounds~1--4 across the QSAR regimes above. Here, \$5{,}200 denotes the cost of the full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 for \emph{in vitro} assays), which represents the program fallback when the zero-assay QSAR heuristic is inconclusive. All dollar figures below price the recommended first batch using the assay schedule. At the strictest tolerance ($\epsilon=0$), all four plans select the decisive \emph{in vivo} $k_{\text{puu}}$ assay, costing \$4{,}000--\$4{,}400 ($15$--$23\%$ below the full panel). Once tolerance is relaxed, the first-batch recommendation shifts to \emph{in vitro} proxies costing \$400 for Compounds~2 and~4 ($\epsilon \ge 0.1$), \$0--\$400 for Compound~3 ($\epsilon \ge 0.1$, where the prior already satisfies $\tau=0.9$ at $\epsilon=0.17$), and \$400--\$1{,}200 for Compound~1 ($\epsilon \ge 0.3$, after retaining $k_{\text{puu}}$ at $\epsilon=0.1$ and $0.2$). Because this four-compound walkthrough retained each candidate's own record in the full pool (Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}), it serves strictly to illustrate how first-batch recommendations vary along a single compound's tolerance front rather than as held-out predictive evidence.
+
+\paragraph{Population analysis.}
+To evaluate held-out behavior across the entire cohort without self-retrieval, we ran IBMDP across the full cohort under leave-one-out holdout (withholding each candidate's own record from the remaining similarity pool; Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}), sweeping $\epsilon \in \{0.0, 0.1, \dots, 1.0\}$ at a tractable ensemble budget ($N_e=10$ runs, $n_{\text{itr}}=2{,}000$ iterations per run; Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{} verifies on the released surrogate that cohort cost medians are stable to the $n_{\text{itr}}$ reduction, though individual loose-tolerance batches vary across seeds and $N_e=50\to10$ was not separately swept).
+
+Figure~\ref{fig:cns220} tracks how often held-out plans select the decisive \emph{in vivo} $k_{\text{puu}}$ assay in the first batch as tolerance $\epsilon$ relaxes across the five QSAR categories (full cohort cost fronts and per-category cost medians are shown in Figure~\esiref{fig:esi_cns220_full}A and~\esiref{fig:esi_cns220_full}C of the SI\textsuperscript{\dag}{}). At zero tolerance ($\epsilon=0$), $84.1\%$ ($185/220$) of compounds across all categories go straight to \emph{in vivo} $k_{\text{puu}}$, yielding a cohort median first-batch cost of \$4{,}000 (interquartile range \$4{,}000--\$4{,}400). As tolerance relaxes, direct $k_{\text{puu}}$ selection declines progressively to $32.5\%$ at $\epsilon=0.1$ ($55\%$ in Q1, $30\%$ in MID, and $7\%$--$26\%$ across Q2--Q4), $15.3\%$ at $\epsilon=0.2$, $6.7\%$ at $\epsilon=0.3$, and $2.8\%$ pooled over $\epsilon\ge0.5$, shifting the cohort median first-batch cost immediately to \$800 (two \$400 \emph{in vitro} proxies) for every $\epsilon \ge 0.1$ (Q1 shifts at $\epsilon=0.2$; restricting to the $63$ compounds contributing non-dominated designs at all eleven levels preserves the same step shape at \$4{,}400 for $\epsilon=0$, \$1{,}200 for $\epsilon=0.1$, and \$800 for $\epsilon\ge0.2$, as detailed in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}). That sharp \$4{,}000-to-\$800 median cost transition reflects the two-tier assay price schedule (\$400 versus \$4{,}000), the exact target match required at $\epsilon=0$, and the sharp similarity kernel ($\lambda_w\lambda_k=100$ for \emph{in vitro} proxies), rather than an unconditional $85\%$ cohort-wide saving against the \$5{,}200 full panel (which represents current practice only for the $59$ inconclusive MID compounds).
+
+\begin{table}[!tb]
+\centering
+\small
+\caption{Leave-one-out first-batch \emph{in vivo} $k_{\text{puu}}$ confirmation counts at $\epsilon=0$ across the five mutually exclusive QSAR categories ($N=220$ CNS cohort; Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}). ``QSAR rule'' gives the zero-assay heuristic decision; ``Good'' denotes $k_{\text{puu}}>0.5$ ($88$ total) and ``Bad'' denotes $k_{\text{puu}}\le0.5$ ($132$ total).\textsuperscript{a}}
+\label{tab:cns_categories}
+\vspace{4pt}
+\scriptsize
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllccc@{}}
+\toprule
+& & & & \multicolumn{2}{c}{\textbf{First-batch $k_{\text{puu}}$ ($\epsilon{=}0$)}} \\
+\cmidrule(lr){5-6}
+\textbf{Cat.} & \textbf{QSAR criterion} & \textbf{QSAR rule} & \textbf{$N$} & \textbf{Good} & \textbf{Bad} \\
+\midrule
+Q1  & PgP\,$<2$, BCRP\,$<2$ & Advance & 48  & \multicolumn{2}{c}{44/48 (92\%)\textsuperscript{a}} \\
+Q2  & PgP\,$<2$, BCRP\,$>4$ & Reject  & 17  & 5/7 (71\%)   & 9/10 (90\%) \\
+Q3  & PgP\,$>4$, BCRP\,$<2$ & Reject  & 25  & 5/8 (63\%)   & 16/17 (94\%) \\
+Q4  & PgP\,$>4$, BCRP\,$>4$ & Reject  & 34  & 4/8 (50\%)   & 18/26 (69\%) \\
+MID & Any in $[2,4]$        & 59 inc./37 rej. & 96 & 34/36 (94\%) & 50/60 (83\%) \\
+\midrule
+Q2--Q4 & Corner rejects & Reject & 76 & 14/23 (61\%) & 43/53 (81\%) \\
+\textbf{Non-Q1} & Outside Q1 & Inc./reject & \textbf{172} & \textbf{48/59 (81\%)} & \textbf{93/113 (82\%)} \\
+\textbf{Total}  & Full cohort &  & \textbf{220} & \multicolumn{2}{c}{\textbf{185/220 (84\%)\textsuperscript{a}}} \\
+\bottomrule
+\end{tabular*}
+\vspace{3pt}
+\raggedright{\sffamily\fontsize{6.6}{8.0}\selectfont\textsuperscript{a}\,Q1 is already advanced by the QSAR rule ($29$ Good, $19$ Bad); its $\epsilon=0$ confirmation count ($44/48$) and the full-cohort total ($185/220$; $88$ Good, $132$ Bad) are reported pooled. Within MID ($36$ Good, $60$ Bad), $27$ Good compounds fall in the inconclusive subset ($N=59$, defaulting to the \$5{,}200 panel) and $9$ in the rejected subset ($N=37$, giving $23+9=32$ QSAR-rejected Good compounds overall).\par}
+\end{table}
+
+Table~\ref{tab:cns_categories} compares how the QSAR rule and IBMDP's strict confirmation regime ($\epsilon=0$) distribute across the $88$ truly brain-penetrant (``Good,'' $k_{\text{puu}}>0.5$) and $132$ poor (``Bad,'' $k_{\text{puu}}\le0.5$) compounds (visualized in Figure~\esiref{fig:esi_cns220_full}D of the SI\textsuperscript{\dag}{}). Two-thirds of the truly good compounds in the archive ($59$ of $88$, including $36$ in MID) fall outside Q1 ($32$ explicitly rejected by QSAR, comprising $23$ in Q2--Q4 and $9$ within MID, and $27$ left inconclusive within MID), illustrating why fixed efflux cutoffs risk premature attrition or broad panel spending. At $\epsilon=0$, IBMDP recommends first-batch \emph{in vivo} $k_{\text{puu}}$ testing for $48$ of those $59$ non-advanced good compounds ($81.4\%$, reproducible to within $\pm 1$ compound across seeds). Two operational boundaries clarify what this coverage means:
+\begin{enumerate}[leftmargin=*,nosep]
+    \item \textbf{Cohort-wide confirmation rather than selective rescue at $\epsilon=0$:} Table~\ref{tab:cns_categories} shows that $\epsilon=0$ also recommends \emph{in vivo} $k_{\text{puu}}$ for $93$ of the $113$ non-advanced bad compounds ($82.3\%$, alongside $44/48$ in Q1, or $185/220 = 84.1\%$ overall; the released surrogate reproduces the same pattern at $85.2\%$ good versus $83.3\%$ bad). Per-quadrant good counts in Q2--Q4 are small ($7$ to $8$ each), with confirmation lower on good ($14/23 = 61\%$) than bad ($43/53 = 81\%$) corner rejects and offset by MID ($34/36 = 94\%$ versus $50/60 = 83\%$). Consequently, at $\epsilon=0$, IBMDP acts as near-blanket \emph{in vivo} confirmation across both active and inactive candidates.
+    \item \textbf{Operating-point separation and missing No-Go termination:} The $\epsilon=0$ confirmation coverage (\$4{,}000 median first-batch cost) and the $\epsilon\ge0.1$ proxy regime (\$800 median first-batch cost) come from distinct operating tolerances and cannot be claimed simultaneously. Achieving net Go/No-Go cost savings at a single tolerance requires replaying multi-step recommendations through an explicit early No-Go stopping rule across both good and bad compounds (Section~\ref{sec:conclusions} and Section~\esiref{appendix:scope_nogo} of the SI\textsuperscript{\dag}{}); on this CNS cohort, the current MDP terminates only on $L(s)\ge\tau$ without a No-Go exit, and the \emph{in vitro} PgP/BCRP efflux proxies carry only modest incremental discrimination for $k_{\text{puu}}$ beyond free QSAR priors.
+\end{enumerate}
+
+\subsection{Transferability on public data}
+\label{sec:public_transferability}
+To confirm that the same workflow transfers outside the proprietary CNS archive, we ran a supplementary evaluation on a public multi-species pharmacokinetics panel pairing inexpensive rat and dog clearance proxies with costly human clearance ($10\times$ price spread). On a representative tolerance sweep, IBMDP reproduces the same qualitative shift seen in the CNS cascade, selecting animal proxy batches at looser tolerances and switching to the decisive human clearance readout when strict zero residual uncertainty ($\epsilon=0$) is required, as detailed in Section~\esiref{appendix:public_data} of the SI\textsuperscript{\dag}{}.
+
+
+\section{Discussion}
+\label{sec:conclusions}
+
+Early drug-discovery cascades are almost always designed at the program level as fixed flowcharts, yet executed at the bench one molecule at a time. In practice, candidates entering an ADMET funnel rarely carry uniform uncertainty: some sit squarely inside well-mapped chemical series where \emph{in silico} models are trustworthy, whereas others arrive with conflicting QSAR alerts or atypical physicochemical profiles. Whereas molecular generative models and Bayesian optimization platforms help teams decide \emph{which new structures to synthesize next}, IBMDP addresses the complementary operational question of \emph{which assays a specific candidate actually warrants given what is already known about it}. Crucially, the planner does not claim to predict compound quality in place of experimentation; rather, it recommends which proxy or confirmatory experiments to run next so that compound quality is established efficiently by the wet-lab assays themselves, turning a project's static compound-by-assay table into a tunable cost-versus-confidence menu without requiring mechanistic simulators, logged decision sequences, or hand-built causal pathway graphs.
+
+Viewing the synthetic benchmark alongside the industrial CNS brain-penetration cohort clarifies both how the planner behaves and what it reveals about an existing assay funnel. Under controlled synthetic conditions where individual features carry distinct, strong signal about a shifting target, ensemble planning adapts its first-batch choices across trials to recover the moving theoretical optimum ($91\%$ alignment). On the CNS cohort, by contrast, leave-one-out planning produces a sharp operational split: demanding zero residual target uncertainty ($\epsilon=0$) puts the \$4{,}000 \emph{in vivo} $k_{\text{puu}}$ study in the first batch for roughly $84\%$ of candidates across both active and inactive classes, whereas relaxing tolerance ($\epsilon\ge 0.1$) shifts the median first batch immediately to \$800 in \emph{in vitro} transporter pairs. From an ADMET perspective, that sharp transition is an empirical diagnosis of the cascade's economics rather than an algorithmic quirk. In this cohort, the measured PgP and BCRP efflux ratios provide only modest incremental discrimination for unbound brain partitioning beyond the free QSAR priors, while still costing $10\%$ to $30\%$ as much as the definitive \emph{in vivo} study. When high confidence is required, spending time and budget on weakly discriminative intermediate proxies cannot resolve borderline candidates, and an uncertainty-aware planner rightly prioritizes the decisive \emph{in vivo} readout rather than masking weak proxy utility behind rigid heuristic cutoffs.
+
+This diagnostic behavior points directly to where case-guided assay planning will carry the greatest practical leverage across pharmaceutical programs. Multi-step proxy savings emerge when inexpensive \emph{in vitro} readouts strongly stratify downstream \emph{in vivo} outcomes or display chemotype-dependent interplay across historical archives of several hundred to a few thousand compounds, such as ADMET cascades coupling microsomal or hepatocyte stability, permeability, plasma protein binding, and multi-species pharmacokinetics. In those settings, activating turnaround time alongside monetary expense in the resource weight vector $\boldsymbol{\rho}$ also allows project teams to weigh running a broader parallel \emph{in vitro} batch today against waiting weeks for a sequential \emph{in vivo} cycle. Just as importantly for day-to-day decision support, reporting ensemble vote shares alongside each recommendation distinguishes firm consensus calls (for example, $46$ of $50$ runs agreeing that an \emph{in vivo} measurement is unavoidable) from thin pluralities among nearly interchangeable \emph{in vitro} proxy combinations.
+
+Deploying case-guided planning responsibly in live discovery campaigns also requires respecting the modeling boundaries of a purely archive-driven workflow, each examined in detail in Section~\esiref{appendix:limitations} of the SI\textsuperscript{\dag}{}. First, real screening funnels save budget primarily through early attrition of poor compounds; because our retrospective CNS study enforces a Go-only viability floor ($L(s_t)\ge\tau$) without a symmetric early No-Go exit (such as stopping when $L(s_t)\le\tau_{\text{NoGo}}$), it prices first-batch choices rather than closed-loop attrition bills, making symmetric Go/No-Go stopping and log-transformation of heavy-tailed efflux readouts essential next upgrades (Section~\esiref{appendix:scope_nogo} of the SI\textsuperscript{\dag}{}). Second, because similarity sampling is bounded by historical archive coverage and relies on smooth Euclidean feature distances concentrated on a candidate's closest four or five analogs ($N_{\mathrm{eff}}\approx 4$), recommendations cannot extrapolate into unprofiled scaffolds or sharp activity cliffs (Section~\esiref{appendix:coverage_similarity} of the SI\textsuperscript{\dag}{}), motivate scaffold-split holdouts beyond single-compound leave-one-out, treat $H(s)$ as a neighborhood-dependent stopping score (Section~\esiref{appendix:consistency_full} of the SI\textsuperscript{\dag}{}), and restrict our unheld-out four-compound walkthrough strictly to illustrating front mechanics (Section~\esiref{appendix:kernel_locality} of the SI\textsuperscript{\dag}{}). Third, transferring fixed reliability weights ($\lambda_w\lambda_k$) and search budgets to new ADMET endpoints will benefit from validation-split tuning or learned weights (Section~\esiref{appendix:hyperparameter_sensitivity} of the SI\textsuperscript{\dag}{}), while linear per-iteration reweighting supports hundred-compound program tables in minutes per candidate and scales to enterprise archives via chemical-series prefiltering or subsampling (Sections~\esiref{appendix:computational_complexity} and~\esiref{appendix:enterprise_scalability} of the SI\textsuperscript{\dag}{}).
+
+Looking ahead, while our synthetic benchmark confirms adaptive tracking of a shifting optimum (with VI-Sim cost-schedule differences noted in Section~\esiref{appendix:vi_sim} of the SI\textsuperscript{\dag}{}), future benchmarks on cascades with correlated or gating \emph{in vitro} proxies should compare closed-loop tree search directly against matched-cost greedy one-step planners and open-loop nearest-neighbor feature-acquisition baselines \citep{valancius2024aco, bayerzubek2005integrating} (Section~\esiref{appendix:benchmark_comparators} of the SI\textsuperscript{\dag}{}), culminating in prospective wet-lab execution within active medicinal-chemistry and ADMET campaigns. More broadly, turning static historical experiment tables directly into uncertainty-aware sequential plans offers a practical template for materials discovery, formulation science, and automated laboratory workflows wherever past experimental records are rich yet mechanistic simulators remain scarce.
+
+
+\section{Methods}
+
+This section summarizes the problem formulation, the similarity-weighted belief and case-based transition model, and the ensemble planning workflow. Complete mathematical derivations (Section~\esiref{appendix:pomdp}), solver implementation details, hyperparameters, computational complexity, and full pseudocode (Sections~\esiref{appendix:hyperparameters} and~\esiref{appendix:computational_complexity} and Algorithm~\esiref{alg:Ensemble-IBMDP}), synthetic benchmark derivations (Section~\esiref{appendix:benchmark}), methodological scope and technical limitations (Section~\esiref{appendix:limitations}), and a global symbol table (Section~\esiref{appendix:notation}) are provided in the SI\textsuperscript{\dag}{}.
+
+\subsection{Problem formulation and decision criteria}
+\label{sec:preliminaries}
+
+\paragraph{Historical archive, state, and batch actions.}
+Consider $M$ available assays $\mathcal{A}=\{a_1,\dots,a_M\}$ and an archive of $N$ historical compounds $\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N$, where $\mathbf{y}_i=(y_{i,1},\dots,y_{i,M})$ records compound $x_i$'s measured assay outcomes. For a new candidate $x_\star \equiv x_{N+1}$, free \emph{in silico} predictors such as QSAR models supply prior estimates $\hat y_j=f_j(x_\star)$ at step $t=0$ \citep{chen2024performance}. Let $g$ denote the primary scalar target property (such as a decisive \emph{in vivo} readout, which may coincide with one of the schedulable assays), with historical values $G=\{g_i\}_{i=1}^N$ available on index set $I_g\subseteq\{1,\dots,N\}$. To prevent target leakage, $G$ is strictly excluded from the feature distance in Eq.~\eqref{eq:distance} whenever $g$ is unmeasured. We model sequential assay selection for $x_\star$ as a finite-horizon MDP with discount factor $\gamma\in[0,1]$ and horizon $T$ ($\gamma=1$ in the CNS studies; $\gamma=0.95$ in the value-iteration baselines of Section~\esiref{appendix:vi_theo} of the SI\textsuperscript{\dag}{}). At step $t$, let $M_t\subseteq\{1,\dots,M\}$ index assays already measured for $x_\star$ ($M_0=\emptyset$) and $U_t=\{1,\dots,M\}\setminus M_t$ those remaining. The state $s_t=\big(x_\star,\{y_{\star,j}\}_{j\in M_t}\big)$ collects all evidence accumulated so far, and the action space $\mathcal{A}_t=\mathcal{P}_{\le m}(U_t)\cup\{\mathrm{eox}\}$ consists of running any parallel batch $A_t\subseteq U_t$ of up to $m$ unmeasured assays or terminating the experiment ($\mathrm{eox}$, end of experiment).
+
+\paragraph{Reward Function.}
+Each assay $a_j$ carries a resource cost vector $c_j\in\mathbb{R}_{\ge0}^{n_r}$ (such as monetary cost and turnaround time), giving batch cost $c(s_t,A_t)=\sum_{a_j\in A_t}c_j$ and idealized step reward $R(s_t,A_t)=-\boldsymbol{\rho}^{\mathsf T}c(s_t,A_t)$ for $A_t\neq\mathrm{eox}$ ($0$ for $\mathrm{eox}$), where $\boldsymbol{\rho}\in\mathbb{R}_{\ge0}^{n_r}$ weights resource trade-offs ($\boldsymbol{\rho}=(1,0)$ and $m=3$ in the CNS studies). Operationally, the released solver charges accumulated trajectory spend at each step, assigns $-10^6$ to $\mathrm{eox}$ only after all assays are exhausted, and enforces goal-likelihood feasibility by rejecting violating simulated draws (Section~\esiref{appendix:objective_vs_price} of the SI\textsuperscript{\dag}{}); accordingly, the solver's root $Q$-value is an internal ordering objective rather than a monetary price, and all dollar costs reported in this paper price recommended batches directly from the assay schedule.
+
+\paragraph{Uncertainty, goal likelihood, and constrained objective.}
+Given similarity weights $w_i(s_t)$ over $\mathcal{D}$ (defined below), renormalized over target-measured records as $\tilde w_i(s_t)=w_i(s_t)/\sum_{\ell\in I_g}w_\ell(s_t)$ for $i\in I_g$, we track two dimensionless functionals of the candidate's target distribution:
+\begin{equation}
+H(s_t)=\frac{\sum_{i\in I_g}\tilde w_i(s_t)\big(g_i-\bar g(s_t)\big)^2}{|I_g|^{-1}\sum_{i\in I_g}\big(g_i-\bar g_0\big)^2},\;\bar g(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)g_i,
+\label{eq:state-uncertainty}
+\end{equation}
+where $\bar g_0=|I_g|^{-1}\sum_{i\in I_g}g_i$ is the unweighted cohort mean, and
+\begin{equation}
+L(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,\mathbf{1}[\,g_i\in[g_{\min},g_{\max}]\,].
+\label{eq:goal-likelihood}
+\end{equation}
+Here, state uncertainty $H(s_t)$ measures residual target variance as a portable fraction of the cohort's prior variance ($H=1$ under uniform weights, approaching $0$ as nearby analogs agree on $g$), while goal likelihood $L(s_t)$ estimates the probability that $g$ falls within the desired Go window $[g_{\min},g_{\max}]$. The planning objective maximizes expected return subject to terminal confidence and stepwise viability constraints:
+\begin{equation}
+\begin{aligned}
+\pi^\ast &\in \arg\max_{\pi}\ \mathbb{E}_\pi\!\left[\sum_{t=0}^{T}\gamma^t\,R\big(s_t,\pi(s_t)\big)\right] \\
+\text{s.t.}\quad &
+\begin{cases}
+H(s_T)\le \epsilon,\quad L(s_T)\ge \tau,\\
+L(s_t)\ge \tau\quad\text{after each accepted update},
+\end{cases}
+\end{aligned}
+\label{eq:constrained-objective}
+\end{equation}
+where $\epsilon\in[0,1]$ caps residual uncertainty at termination and $\tau\in(0,1)$ sets the minimum Go likelihood. The initial state may have $L(s_0)<\tau$.
+
+\subsection{Similarity-weighted belief and implicit transition model}
+
+\paragraph{Similarity Weight Computation.}
+To plan without an explicit simulator, IBMDP assigns each historical record $D_i=(x_i,\mathbf{y}_i)\in\mathcal{D}$ a similarity weight using a variance-normalized Gaussian kernel \citep{bellet2013survey}:
+\begin{equation}
+w_i(s_t) = \exp\left(-\lambda_w \cdot d(s_t, D_i)\right),
+\label{eq:similarity-weight}
+\end{equation}
+\begin{equation}
+d(s_t, D_i) = \sum_{k \in \mathcal{K}_t} \lambda_k \cdot \frac{(\phi_k(s_t) - \phi_k(D_i))^2}{\sigma_k^2},
+\label{eq:distance}
+\end{equation}
+where $\mathcal{K}_t$ is the set of all features currently known for $x_\star$ (initial QSAR predictions plus measured outcomes $\{y_{\star,j}\}_{j\in M_t}$), $\phi_k(\cdot)$ extracts feature $k$, and $\sigma_k^2=N^{-1}\sum_{i=1}^N(\phi_k(D_i)-\bar\phi_k)^2$ normalizes scale differences across assays. Only the effective products $\lambda_w\lambda_k$ are identifiable: in the CNS study, measured \emph{in vitro} proxies carry $\lambda_w\lambda_k=100$ and QSAR priors $25$, a fixed $4{:}1$ reliability weighting that concentrates belief locally on $N_{\mathrm{eff}}\approx 4$ of $219$ analogs so plans remain compound-specific (active column mapping in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}). Once the target assay $k_{\text{puu}}$ itself is measured, retrieval applies an exact equality match on the target column rather than Eq.~\eqref{eq:distance}, driving residual $H$ to zero.
+
+\paragraph{Case-based transitions and Bayesian belief update.}
+To simulate executing assay batch $A_t\subseteq U_t$ from state $s_t$, IBMDP draws a historical prototype $I\sim\mathrm{Categorical}\big(w_1(s_t)/Z,\dots,w_N(s_t)/Z\big)$ with $Z=\sum_{i=1}^N w_i(s_t)$ and copies its joint outcomes $\{y_{I,j}\}_{j\in A_t}$ into the candidate state, naturally preserving empirical cross-assay correlations. Marginalizing over $\mathcal{D}$ defines the implicit mixture transition kernel
+\begin{equation}
+P(s_{t+1}\!\mid\! s_t,A_t)=\!\sum_{i=1}^{N}\!\frac{w_i(s_t)}{Z}\,\mathbf{1}\!\big[s_{t+1}\!=\!s_t\oplus\{(a_j,y_{i,j})\}_{j\in A_t}\big],
+\label{eq:transition-prob}
+\end{equation}
+where $\oplus$ appends the newly revealed outcomes to $M_t$. Recomputing $w_i(s_{t+1})=\exp(-\lambda_w\cdot d(s_{t+1},D_i))$ on the augmented evidence corresponds to an exact Bayes' rule posterior update over latent historical prototypes under a Gaussian observation model (formal POMDP equivalence in Section~\esiref{appendix:pomdp} of the SI\textsuperscript{\dag}{}).
+
+\subsection{Ensemble MCTS-DPW planning}
+\label{sec:framework_description}
+
+Starting from $s_0=(x_\star,M_0=\emptyset)$, IBMDP searches combinatorial assay batches $\mathcal{P}_{\le m}(U_t)$ online using Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW, implemented via \texttt{MCTS.jl}~v0.5.7 \citep{mctsjl}), which regulates branching over large action and outcome spaces as visit counts grow. Within each simulated trajectory, candidate batches draw next states from Eq.~\eqref{eq:transition-prob}, update weights $w_i(s_{t+1})$, and check termination ($H(s)\le\epsilon$ and $L(s)\ge\tau$).
+
+To stabilize stochastic case sampling and tree search across finite historical archives, we execute an ensemble of $N_e$ independently seeded MCTS-DPW runs across a uniform tolerance grid $E\subset[0,1]$ (Algorithm~\esiref{alg:Ensemble-IBMDP} of the SI\textsuperscript{\dag}{}). Each run retains the non-dominated $(q,\epsilon)$ Pareto front of root batch recommendations, where $q=-Q^\star(s_0)$ is the negated optimal root value. Aggregating retained root actions at each tolerance by plurality vote yields the Maximum-Likelihood Action-Sets Path (MLASP), reported alongside ensemble vote shares so narrow pluralities remain transparent (full solver defaults and Pareto-front filing rules in Section~\esiref{appendix:hyperparameters} of the SI\textsuperscript{\dag}{}).
+
+
+
+\section*{Author contributions}
+T.C. conceived the study, designed the methodology, developed the IBMDP framework, implemented the planner and benchmark baselines, conducted the experiments, performed the analysis, and wrote the original draft, and is the primary contributor to all aspects of this work. X.Y. and J.B. made major contributions to the formulation of the framework, the methodology, and the analysis. X.Y. and B.Y. provided the pharmacokinetic and brain-penetration data and domain expertise. S.L.W. and O.R. contributed to the formulation of the framework and the interpretation of the results. All authors reviewed and edited the manuscript and approved the final version. T.C. and X.Y. are the co-corresponding authors.
+
+\section*{Conflicts of interest}
+All authors are (or were, during the period this work was conducted) employees of Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), and may hold stock and/or stock options in Merck \& Co., Inc. The authors declare no other conflicts of interest.
+
+\section*{Data availability}
+The Julia implementation of IBMDP~\citep{ceedesigns2024}, the VI-Theo and VI-Sim synthetic benchmark baselines, a distribution-matched synthetic surrogate of the CNS cohort, and reproduction scripts are publicly available at \url{https://github.com/danielchen26/ibmdp-case-guided-planning} (MIT license). The CNS case study reuses pre-existing \emph{in vitro} and \emph{in vivo} measurements from Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada) with no new experiments on live vertebrates, humans, or human samples; the complete de-identified assay-value matrix (omitting proprietary compound identifiers) is also publicly available~\citep{ibmdpdesigns2025}. The public pharmacokinetic clearance dataset is openly available~\citep{yang2025qcomp}. Complete dataset provenance, numerical agreement between working and public matrices, real-versus-surrogate analysis mapping, and deterministic reproduction details are provided in Section~\esiref{appendix:data_provenance} of the SI\textsuperscript{\dag}.
+
+\section*{Acknowledgements}
+This work was funded by Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), as part of the authors' employment. No external funding was received. Large language model tools were used solely for language editing and polishing of the manuscript text; all theoretical contributions, methodology, experiments, and analyses are the authors' own work, and the authors take full responsibility for the content of the manuscript.
+
+%%%END OF MAIN TEXT%%%
+
+%%%REFERENCES%%%
+\bibliography{IB-MDP_paper}
+\bibliographystyle{rsc}
+\end{document}

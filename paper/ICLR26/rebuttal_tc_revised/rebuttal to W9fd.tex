@@ -1,0 +1,66 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer W9fd (Submission 8343)}}
+\author{Authors}
+\date{}
+
+\begin{document}
+
+We thank the reviewer for their constructive evaluation and for assessing the presentation and contribution as \textbf{``good.''} We appreciate the recognition that our similarity-weighted sampling is \textbf{``intuitive and computationally tractable''} and that the problem of simulator-free planning is practically significant.
+
+We apologize for the formatting oversight regarding the table captions; this has been corrected in the revised manuscript. Below, we address each of your specific points regarding weaknesses and questions.
+
+\section*{Response to Weaknesses}
+
+\textbf{Weakness 1: Insufficient baselines for the real-world task (suggesting kNN-Thompson alternatives).}
+
+\textbf{Response:} \tc{We thank the reviewer for suggesting kNN-Thompson. A direct comparison is structurally covered by our existing \textbf{VI-Sim} baseline in the \textbf{Synthetic Benchmark (Section 5.2)}.}
+
+\begin{itemize}
+    \item \textbf{Contextual Bandits vs. Planning:} kNN-Thompson is essentially a stochastic \textit{Contextual Bandit} approach. It samples a historical outcome based on similarity weights and acts greedily with respect to that sample. It is inherently \textbf{myopic}—it optimizes the next step.
+    \item \textbf{The Need for Lookahead:} In drug discovery, agents often face ``information bottlenecks''—where a cheap assay with low immediate reward is required to unlock the interpretability of a subsequent expensive assay. Myopic agents (like Thompson Sampling) fail to identify these sequences.
+    \item \textbf{Validation via VI-Sim:} \tc{kNN-Thompson is a myopic contextual bandit. Our VI-Sim baseline, by contrast, is a full-horizon deterministic planner (Value Iteration) that already beats myopic methods by design. Since IBMDP outperforms VI-Sim (47\% vs 36\%), it follows that IBMDP would beat the weaker kNN-Thompson as well. Running kNN-Thompson explicitly would confirm this ordering, but given VI-Sim already provides the stronger comparison point, additional experiments would be redundant rather than informative.}
+    \item \textbf{Result:} \tc{Two factors matter: lookahead planning (not just bandit-style greed) and ensemble stochasticity (not just deterministic VI).}
+\end{itemize}
+
+\textbf{Weakness 2: Theoretical analysis (lack of regret bounds; weak consistency proof).}
+
+\textbf{Response regarding Regret Bounds:} Formal regret bounds (e.g., $\tilde{O}(\sqrt{T})$) typically rely on the existence of a ground-truth MDP (simulator) to measure regret against, or assumptions of ergodicity that allow the agent to revisit states to correct errors. In our setting—\textit{offline planning with static data and no simulator}—these assumptions do not hold. We trade theoretical regret guarantees for \textbf{practical applicability} in a regime where standard Bayesian RL cannot operate.
+
+\textbf{Response regarding Linear Consistency (Consistency Theorem, Appendix~\ref{appendix:consistency_full}):} \tc{We agree the linear case is simplified, but consistency there is a prerequisite---it confirms the similarity weight update is a valid variance estimator. The linear analysis establishes the theoretical foundation; the Synthetic Benchmark then stress-tests it. The Benchmark uses truncated-normal features with sharp cutoffs, showing the estimator holds up empirically beyond the Gaussian assumptions of the proof.}
+
+\textbf{Weakness 3: Reporting of savings lacks distribution statistics.}
+
+\textbf{Response:} \tc{We acknowledge that citing the maximum saving (92\%) without distribution statistics is incomplete. Across the four representative CNS compounds in Table 1, IBMDP achieves cost reductions ranging from 84.6\% to 92.3\% compared to the \$5{,}200 traditional baseline (full assay panel). The ``up to 92\%'' figure corresponds to the best-case scenario, and all four scenarios demonstrate substantial savings above 84\%.}
+
+\textbf{Weakness 4: Missing ablations (sensitivity to thresholds/metric; Ensemble vs. Single MCTS).}
+
+\textbf{Response:}
+\begin{itemize}
+    \item \textbf{Ensemble vs. Single:} \tc{We quantified this in Section 5.2 (Table 2). VI-Sim (deterministic, single-path) hits 36\%; IBMDP Ensemble reaches 47\% (Top-1) and 66\% (Top-2). The gap comes from ensemble voting, which averages out the noise in implicit sampling.}
+    \item \textbf{Sensitivity:} Threshold $\tau$ behaves predictably as a risk-tolerance knob (Figure 4, Appendix B.1), and $\epsilon$ is robust provided it stays below initial state entropy. Full details in our response to Question 1 below.
+\end{itemize}
+
+\section*{Response to Questions}
+
+\textbf{Question 1: Sensitivity of savings and accuracy to design choices (thresholds, metric, kernel)?}
+
+\textbf{Response:}
+\begin{itemize}
+    \item \textbf{Threshold $\tau$ (Goal Likelihood):} \tc{We visualized this in Figure 4 (Appendix B.1). Increasing $\tau$ from 0.6 to 0.9 shifts the Pareto front, forcing the agent to select more expensive assays to achieve higher confidence. The parameter behaves predictably as a risk-tolerance knob.}
+    \item \textbf{Threshold $\epsilon$ (Terminal Uncertainty):} \tc{We found $\epsilon$ to be robust provided it is below the initial state entropy. Setting $\epsilon=0.10$ ensures the agent does not stop until significant information gain is achieved.}
+    \item \textbf{Kernel:} \tc{As discussed in the methodology, we chose a variance-normalized kernel as an uninformative prior to avoid overfitting in low-$N$ regimes. The Synthetic Benchmark validates that this simple kernel is sufficient to recover complex optimal policies.}
+\end{itemize}
+
+\textbf{Question 2: Can you provide bootstrap confidence intervals for cost savings across many compounds?}
+
+\textbf{Response:} \tc{As noted in our response to Weakness 3, all four representative compounds in Table 1 demonstrate substantial cost reductions (84.6\% to 92.3\%). The ``up to 92\%'' cited represents the maximum observed reduction, while even the most conservative scenario achieves 84.6\% savings. This consistency across compounds with varying QSAR predictions and true $k_{\text{puu}}$ values demonstrates robust resource efficiency.}
+
+\vspace{1em}
+\end{document}

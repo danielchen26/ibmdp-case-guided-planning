@@ -1,0 +1,1782 @@
+
+\documentclass{article} % For LaTeX2e
+\usepackage{iclr2026_conference,times, algorithm, algorithmicx,algpseudocode, xcolor, graphicx, svg, enumitem, longtable, booktabs, amsmath}
+
+% Optional math commands from https://github.com/goodfeli/dlbook_notation.
+\input{math_commands.tex}
+
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{array,booktabs,tabularx} 
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\newcommand{\tc}[1]{{\color{blue} #1}}
+
+\title{Case-Guided Sequential Assay Planning in Drug Discovery}
+
+% Authors must not appear in the submitted version. They should be hidden
+% as long as the \iclrfinalcopy macro remains commented out below.
+% Non-anonymous submissions will be rejected without review.
+
+\author{
+Tianchi Chen \& Sean L. Wu \\
+Decision Science, Merck \& Co., Inc., USA \\
+\texttt{\{tianchi.chen, sean.wu\}@merck.com} \\
+\And
+Jan Bima \& Otto Ritter \\
+Decision Science, MSD Czech Republic \\
+\texttt{\{jan.bima, otto.ritter\}@msd.cz} \\
+\AND
+Bingjia Yang \& Xiang Yu \\
+Pharmacokinetics, Dynamics, Metabolism \& Bioanalytical, Merck \& Co., Inc., USA \\
+\texttt{\{bingjia.yang, xiang.yu\}@merck.com}
+}
+
+
+% The \author macro works with any number of authors. There are two commands
+% used to separate the names and addresses of multiple authors: \And and \AND.
+%
+% Using \And between authors leaves it to \LaTeX{} to determine where to break
+% the lines. Using \AND forces a linebreak at that point. So, if \LaTeX{}
+% puts 3 of 4 authors names on the first line, and the last on the second
+% line, try using \AND instead of \And before the third author name.
+
+\newcommand{\fix}{\marginpar{FIX}}
+\newcommand{\new}{\marginpar{NEW}}
+
+%\iclrfinalcopy % Uncomment for camera-ready version, but NOT for submission.
+\begin{document}
+
+
+\maketitle
+
+\begin{abstract}
+%To uncover the true properties of drug candidates, scientists in drug discovery make sequential decisions to conduct a series of assays, often constrained by limited time, budget, and materials. Despite their expertise, scientists frequently rely on heuristics that can be risk-averse or short-sighted, leading to missed opportunities and inefficient use of resources. In practice, only records on assay outcomes of historical compound analogs are available, while most existing computational approaches require explicit simulators—restricting their usefulness when only historical datasets exist.
+%We introduce a model-based reinforcement learning framework,  Implicit Bayesian Markov Decision Process (IBMDP)}, that converts records on historical compounds into a generative, similarity-weighted transition model instead of specifying an explicit simulator. At each step, IBMDP reweights historical records by a distance-based similarity metric to sample plausible outcomes and update the state, implicitly capturing uncertainty and context. We reduce state uncertainty of a compound towards good drug likeliness, and plan using an ensemble of Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW). Ensemble aggregation stabilizes recommendations by reporting majority-supported actions across uncertainty levels. Our experiments show IBMDP enables effective multi-step assay planning, improving decision quality and resource efficiency compared with heuristic baselines. The framework provides a practical route to principled, data-driven planning in drug discovery when explicit dynamics models are unavailable.
+% Deciding which assay to run and in what order directly determines both cycle time and spend in drug discovery. Scientists often rely on heuristics for this task, a strategy that can be short-sighted and resource-inefficient. A significant barrier for computational approaches is that explicit environment simulators for \textit{in vitro} and \textit{in vivo} assays are rarely available; instead, decisions must be guided by historical assay outcomes from past compounds. To address this, we introduce the Implicit Bayesian Markov Decision Process (IBMDP), a model-based reinforcement learning framework for case-guided sequential assay planning. Instead of an explicit simulator, IBMDP leverages a case-base of historical compound profiles to form a generative, similarity-weighted transition model. At each planning step, it updates a Bayesian posterior over the historical cases based on accumulating evidence, simulating plausible outcomes by sampling from the most relevant compound analogs. The process implicitly propagates uncertainty, allowing the planner to select actions that reduce posterior uncertainty towards a desired goal state at minimum cost. Planning is performed using an ensemble of multiple Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW) runs to construct a stable Maximum-Likelihood Action-Sets Path (MLASP). On a real-world drug discovery task, IBMDP significantly reduces experimental costs compared to heuristic baselines. Furthermore, on a synthetic benchmark with a computable optimal policy, our approach demonstrates superior alignment over deterministic alternatives. IBMDP provides a practical and principled route to case-guided planning when explicit dynamics models are unavailable.
+
+
+
+
+% \tc{
+% Optimally sequencing experimental assays is a central challenge in drug discovery, where each test incurs real costs and information is severely limited by historical coverage. Most practical efforts default to rule-based heuristics or expert judgment, often under-utilizing available data and lacking systematic treatment of uncertainty. We propose the Implicit Bayesian Markov Decision Process (IBMDP), a novel model-based RL framework that enables principled, case-guided planning strictly from historical assay records—bypassing the need for explicit environment simulators. IBMDP dynamically weighs historical compound profiles via a variance-normalized similarity metric, forming a nonparametric, generative model for plausible state transitions and outcome simulation. This approach allows dynamic Bayesian updating of the planner’s belief state at each decision, propagating contextual uncertainty in a manner directly tailored to the candidate compound’s evidence profile. Resource allocation and stopping policies are optimized using an ensemble of Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW), with aggregation across runs ensuring robust action recommendations even in the face of model and sampling uncertainty. On real-world CNS drug discovery data, IBMDP cuttingly reduces experimental cost and accelerates attainment of confident, actionable decisions compared to heuristic and deterministic baselines. Experiments on synthetic benchmarks further confirm that the implicit Bayesian approach aligns much closer with optimal policies when transition dynamics are unknown. By leveraging data-driven, analog-aware sampling and rigorous uncertainty quantification, IBMDP offers a practical, extensible solution for experimental design in data-rich but simulator-poor domains.
+
+
+% \textbf{version 2}
+
+
+Optimally sequencing experimental assays in drug discovery is a high-stakes planning problem under severe uncertainty and resource constraints. A primary obstacle for standard reinforcement learning is the absence of an explicit environment simulator or $(s, a, s')$ transition data; planning must rely solely on a static database of historical outcomes. We introduce the Implicit Bayesian Markov Decision Process (IBMDP), a model-based RL framework designed for this simulator-free setting. IBMDP constructs a generative transition model directly from a case-base of historical outcomes by forming a nonparametric belief over historical analogs, which are dynamically reweighted via a similarity metric. This mechanism enables a Bayesian-style belief update as evidence accumulates and allows for planning with an ensemble of Monte Carlo Tree Search agents to robustly balance information gain \textcolor{red}{towards desirable states} against experimental cost. We validate IBMDP through a multi-faceted evaluation. On a real-world central nervous system (CNS) drug discovery task, IBMDP demonstrated significant potential for resource optimization, reducing experimental costs by up to 92\% compared to established heuristics. To rigorously assess decision quality, we then benchmarked IBMDP in a synthetic environment with a computable optimal policy. Our framework achieves significantly higher alignment with this optimal policy than a deterministic value iteration alternative that uses the same similarity-based model, demonstrating the superiority of our stochastic ensemble planner. By integrating case-guided planning with principled RL planning, IBMDP offers a practical solution for sequential experimental design in data-rich but simulator-poor domains.
+
+}
+\end{abstract}
+
+\section{Introduction}
+To discover new drugs, scientists make sequential decisions to conduct multiple assays, often constrained by limited time, budget, and materials. The process typically begins with sparse evidence from historical assay outcomes on past compounds. Executing an assay for a new drug candidate compound yields an observation of the assay at monetary and time cost, each probing a distinct facet of developability of the compound(e.g., potency, ADME, safety). For example, an \emph{in vitro} assay may be cheap and fast but only weakly informative downstream, whereas an \emph{in vivo} assay is slower and more expensive yet more decisive for Go/No-Go decisions. Under tight budget and schedule constraints, the central question is whether to run another assay or stop now. Ideally, each chosen assay reduces posterior uncertainty while increasing the likelihood that the compound satisfies predefined developability criteria. This is a planning problem under uncertainty, further complicated by the absence of \((s,a,s')\) tuples—only historical assay outcomes from past compounds are available. In practice, rule-based playbooks and expert heuristics are often risk-averse or myopic, leading to inefficient use of constrained resources and suboptimal portfolio outcomes.
+\begin{figure}[h]
+\begin{center}
+    \includegraphics[width=\linewidth]{figs/TOCScheme.png} 
+    \caption{Sequential decisions in drug discovery through a data-driven, analog-guided simulator for planning, which maintains a Bayesian belief over the most relevant historical compound analogs.}  
+\end{center}
+\end{figure}
+
+To address these challenges, we propose Implicit Bayesian Markov Decision Process (IBMDP), a planning framework for sequential assay planning, which uses assay outcomes of historical compounds to construct an implicit probabilistic model of information gain acquired from assays. At each step, IBMDP forms a categorical distribution over historical compound records using a variance-normalized distance kernel and samples plausible assay outcomes consistent with the current partial evidence, thereby updating the candidate's observed state. This implicit, nonparametric transition model emphasizes contexts most relevant to the candidate without requiring an explicit mechanistic simulator. Planning is performed with Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW), and we use ensembles to reduce variance from both stochastic sampling and tree search; majority voting across runs yields a Maximum-Likelihood Action-Sets Path (MLASP) that is stable across uncertainty levels. When simulating possible courses of actions during search, IBMDP takes into account the resulting reduction in uncertainty towards desirable state (e.g. high drug likeliness \textit{in vivo}) and recommends the next assay only when the uncertainty reduction reaches a sufficient magnitude towards the desirable states. From the Partially Observable MDP (POMDP) perspective, while standard methods maintain explicit probability distributions over hidden states and update them via Bayes' rule, IBMDP makes decisions by sampling from past experiences weighted by similarity to the current observed state. \textcolor{red}{(Appendix ~\ref{appendix:pomdp})}
+%Unlike kernel-based model learning that smooths observed $(s,a,s')$ transitions, IBMDP performs \emph{Bayesian case-based generation}: it maintains a posterior $P(Z=i\mid s_t)$ over historical records $D_i\in\mathcal{D}$ and \emph{samples assay outcomes} to extend the \emph{same} compound’s state, $s_{t+1}=s_t\cup\{(a_t,y_{a_t})\}$. This creates temporal consistency across steps, enforces compatibility with already-observed assays, and supports planning \emph{without} an explicit simulator. In addition, we optimize a \emph{constrained} objective that couples cost minimization with terminal uncertainty and per-step feasibility, a stronger operational criterion than cost-only goals typically used in RL/BOED. Together, these design choices make IBMDP a practical, data-driven planner for early discovery when only historical outcomes are available.\\
+%To our knowledge, no prior work constructs \emph{similarity-weighted implicit transitions} directly from historical assays to enable planning without an explicit simulator. However, there exist strong, principled comparators for the same decision problem of cost-aware assay selection: (i) \emph{myopic value-of-information} policies (e.g., knowledge-gradient / expected value of information) that choose the next assay to maximize the expected improvement in a terminal objective; (ii) \emph{cost/constraint-aware black-box design} methods (e.g., expected improvement under constraints and ParEGO) that explicitly trade off information gain and cost; and (iii) \emph{model-based RL with learned stochastic transitions}, which replaces our nonparametric transition sampler with a conditional generative model while keeping the planner fixed. We evaluate these baselines using the same posterior predictive models, assay costs, stopping rule, and wall-clock budgets, estimating acquisition values via Monte Carlo samples from the posterior predictive; thus no external simulator is required.
+%Our objective couples operational cost with terminal confidence and per-step feasibility: the planner recommends continuing only when the expected reduction in posterior uncertainty and the likelihood of satisfying developability criteria justify the added cost and delay. While related to case-based and kernel methods for value/model estimation, our contribution lies in combining (i) similarity-weighted, simulator-free generative transitions from historical assays, (ii) MCTS-DPW planning with ensemble aggregation, and (iii) a constraint-aware objective tailored to sequential assay design under operational budgets.
+% \paragraph{Contributions.} \textbf{(i)} A simulator-free, model-based Reinforcement Learning (RL) framework that, despite the absence of explicit $(s,a,s')$ tuples, converts historical records $\mathcal{D}$ into an \emph{implicit, generative, similarity-weighted} transition sampler via Bayesian reweighting, enabling planning without an explicit simulator. \textbf{(ii)} integration the implicit state transitions into Monte Carlo Tree Search (MCTS). \textbf{(iv)} ensemble of multiple stochastic MCTS proposals from multiple independent runs to form a Maximum-Likelihood Action-Sets Path (MLASP).
+
+\paragraph{Contributions.} \textbf{(i)} A sampling-based Reinforcement Learning (RL) framework which builds an implicit model of transition dynamics $(s,a,s')$ by leveraging transitions observed in historical data $\mathcal{D}$ combined with Bayesian updating, enabling planning without explicit modeling of the transition dynamics \textbf{(ii)} utilization of Monte Carlo Tree Search (MCTS) to find optimal policies for those implicit dynamics \textbf{(iii)} modeling of biobjective problem to jointly consider costs (broadly defined) and posterior distribution over target feature(s) to rigorously represent information gain from assays \textbf{(iv)} optional constraints on posterior distribution of target(s) to search for policies leading to desirable experimental states, embedded in an ensemble simulation method to produce a Pareto front of robust policies giving optimal tradeoff between cost and information gain towards desirable states.
+
+
+\section{Preliminaries}
+
+Let \textcolor{red}{$\mathcal{X}=\{x_1,\ldots,x_N\}$} denotes all historical compounds with fixed representations, \textcolor{red}{$\mathcal{A}=\{a_1,\ldots,a_M\}$} denotes available assays. For a giving compound $x_i$, executing assay $a_j\in\mathcal{A}$ yields an outcome $y_{i,j}$ at measurable resource cost (e.g., time, money, material). Let
+\textcolor{red}{
+\[
+\mathcal{D}_{i,j}=\Big\,\big(x_i,\ \,y_{i,j}\,\big)\,\Big \qquad i = 0, . . . , N, \qquad j = 0, . . . , M
+\]}
+denotes historical data. The current candidate compound is $x_{N+1}$. Per-assay predictors, or Quantitative Structure-Activity Relationship (QSAR), are functions of $x$: a point model $\hat{y}_j=f_j(x)$ queried at $x_{N+1}$ during planning. We used a directed message passing neural network (D-MPNN)–based QSAR model, trained on a large historical dataset. For further details on the model architecture and dataset, please see \citep{chen2024performance}.
+
+\paragraph{State and actions.}
+We formulate planning for the single candidate $x_{N+1}$ as a finite-horizon MDP with discount $\gamma\in[0,1)$ and horizon $T$. The state space represents the knowledge about the drug candidate or system
+at each decision point. At decision step $t$, the state, 
+% \[
+% s_t=\big(x_{N+1},\ \{(a_j,\ y_{N+1,a_j})\}_{j=1}^{t}\big),\qquad 
+% \]
+% \[s_t=\big(x_{N+1},\ \{\ y_{N+1,j}\}_{j=1}^{t-1}\big)\qquad, t \le\ M \]
+
+\textcolor{red}{\[s_t=\big(x_{N+1},\ \{\ y_{N+1,z}\}_{z=1}^{t-1}\big),\qquad z\in\{1,\dots,M\}\]}
+summarizes the candidate compound and the observed assay outcomes accrued so far. 
+The action set at each state, represented as the power set of available assays P(\mathcal{A}). The action set is \textcolor{red}{$\mathcal{A}\cup\{\text{eox}\}$}, where $\text{eox}$ denotes stopping. Choosing $a_t\in\mathcal{A}$ executes that assay on $x_{N+1}$, reveals $y_{N+1,t}$, and updates $s_t$ via the implicit, data-driven transition mechanism described below; choosing $\text{eox}$ terminates the episode.  
+
+\paragraph{Cost/Reward.}
+We encode per-step resource usage through a (nonnegative) step cost function $R:$
+\[
+R(s,a)=
+\begin{cases}
+\mathbf{c}(s,a)\cdot\boldsymbol{\lambda}, & a\in\mathcal{A} \quad\text{(e.g., time, monetary etc.)},\\[2pt]
+0, & a=\text{eox},
+\end{cases}
+\]
+
+where $\mathbf{c}(s, a)$ represents the cost vector for action $a$, \textcolor{red}{$\boldsymbol{\lambda}$} is a \textcolor{red}{vector} of trade-off parameters, $\text{eox}$ (short for "end-of-experiment") represents the action to terminate the experiment sequence.
+
+
+\paragraph{Uncertainty and goal-likelihood functionals.}
+\label{sec:state_uncertainty_likelihood}
+
+Let $\mathcal{H}(s)$ denote a \emph{state-uncertainty} state \textcolor{red}{scalar} and let $\mathcal{L}(s)$ denote a \emph{goal-likelihood} state scalar that scores how likely the compound is to satisfy predefined developability criteria given the information in $s$. Both state vectors are defined in Section~\ref{sec:state_uncertainty_likelihood}. Thresholds $\epsilon>0$ and $\tau\in(0,1)$ specify acceptable terminal uncertainty and per-step feasibility. The state $s$ is considered terminal when:
+$\mathcal{H}(s) \leq \epsilon$ \text{and} $\mathcal{L}(s) \geq \tau$.
+
+Uncertainty in state $s$, denoted as $\mathcal{H}(s)$, is computed as:
+\begin{equation}
+\mathcal{H}(s) = \frac{\sum_{i=1}^{N} w_i(s) \left( k_i - \bar{k}_w(s) \right)^2}{\sum_{i=1}^{N} w_i(s)}
+\label{eq:state_uncertainty_main}
+\end{equation}
+where $k_i$ is the value of the target feature in $D_{i}$ and $\bar{k}_w(s)$ is the weighted mean of the feature:
+\begin{equation}
+\bar{k}_w(s) = \frac{\sum_{i=1}^{N} w_i(s) \cdot k_i}{\sum_{i=1}^{N} w_i(s)}
+\label{eq:weighted_mean_main}
+\end{equation}
+The likelihood of achieving the desired outcome is computed as:
+\begin{equation}
+\mathcal{L}(s) = \frac{\sum_{i=1}^{N} w_i(s) \cdot \mathbb{I}[k_i \in [k_{\text{min}}, k_{\text{max}}]]}{\sum_{i=1}^{N} w_i(s)}
+\label{eq:likelihood_main}
+\end{equation}
+where $k_i$ is the value of the target feature $k$ in the $i$-th historical data point, $w_i(s)$ is the similarity weight for $D_{i}$ (to be defined in the next section) and $\mathbb{I}$ is the indicator function. $k_{\text{min}}$ and $k_{\text{max}}$ are the user-defined lower and upper bound values of the target features.
+
+\paragraph{Constrained objective.}
+The problem can be formulated as finding an optimal policy $\pi^*$ that minimizes cost and reduces state uncertainty, subject to constraints ensuring the likelihood of achieving experimental outcomes. With policy $\pi$ and return defined over costs, the constrained optimization is
+\begin{equation}
+\pi^* \;=\; \min_{\pi}\ \mathbb{E}_{\pi}\!\left[\sum_{t=0}^{T}\gamma^t\,R\!\big(s_t,\pi(s_t)\big)\right]
+\quad\text{subject to}\quad
+\begin{cases}
+\mathcal{H}(s_T)\ \le\ \epsilon, \\[3pt]
+\mathcal{L}(s_t)\ \ge\ \tau,\quad \forall\, t=0,\ldots,T-1,
+\end{cases}
+\label{eq:ibmdp_constrained_objective}
+\end{equation}
+where the stepwise feasibility constraint $\mathcal{L}(s_t)\!\ge\!\tau$ keeps the process aligned with the terminal goal as evidence accrues, preventing early choices from compromising long-run success. State uncertainty at the terminal stage $\mathcal{H}(s_T)$ must be below a threshold $\epsilon: \mathcal{H}(s_T) \le \epsilon$. At each step t, the likelihood $\mathcal{L}(s_t)$ must exceed a minimum threshold $\tau: \mathcal{L}(s_t) \ge \tau$
+
+
+\tc{
+\section{Preliminaries}
+\label{sec:preliminaries}
+
+\paragraph{Compounds, Assays, and Historical Data}
+Let $\mathcal{A}=\{a_1,\dots,a_M\}$ be the set of available assays and $X=\{x_1,\dots,x_N\}$ be the set of historical compounds, each with a fixed molecular representation. For a historical compound $x_i$ and an assay $a_j$, the observed outcome is denoted by $y_{i,j}$. The complete historical dataset is represented as a set of tuples:
+$$
+\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N,
+$$
+where $\mathbf{y}_i=(y_{i,1},\dots,y_{i,M})$ is the vector of all assay outcomes for compound $x_i$. The new drug candidate compound for which we are planning is denoted $x_\star \equiv x_{N+1}$. We also have access to per-assay predictor models, such as Quantitative Structure-Activity Relationship (QSAR) models, which are functions $f_j:x\mapsto \hat y_j=f_j(x)$ that can be queried for the candidate $x_\star$ during the planning phase.
+
+\paragraph{Target Property}
+Let $g$ be the primary scalar target of interest, such as a definitive \emph{in vivo} endpoint that determines a compound's success. The historical values for this target are given by the set $G=\{g_i\}_{i=1}^N$. In some cases, the target may be one of the assays, i.e., $g_i\equiv y_{i,j^\star}$ for some assay $a_{j^\star}$; in other cases, it may be a derived property. \emph{Crucially}, to prevent data leakage, the set of target values $G$ is never used in the computation of similarity or distance metrics during planning. We define $I_g=\{i:\ g_i\ \text{is available}\}$ as the set of indices for historical compounds where the target value has been measured.
+
+\paragraph{State and Actions}
+We formulate the assay planning problem for the candidate $x_\star$ as a finite-horizon Markov Decision Process (MDP) with a discount factor $\gamma\in[0,1)$ and a maximum horizon $T$.
+
+At any decision step $t$, we maintain an index set of assays that have already been performed, $M_t \subseteq \{1,\dots,M\}$, and the set of unmeasured assays, $U_t := \{1,\dots,M\}\setminus M_t$. The process starts with an empty set of measured assays, $M_0=\varnothing$.
+
+The \textbf{state} at step $t$ summarizes all accumulated knowledge about the candidate compound:
+$$
+s_t=\big(x_\star,\ \{y_{\star,j}\}_{j\in M_t}\big).
+$$
+The \textbf{action set} at step $t$, $\mathcal{A}_t$, consists of choosing a batch of up to $m$ currently unmeasured assays to perform, or deciding to stop the experiment. Formally:
+$$
+\mathcal{A}_t = \mathcal{P}_{\le m}(U_t)\ \cup\ \{\mathrm{eox}\}.
+$$
+Here, $\mathcal{P}_{\le m}(U_t)$ is the set of all subsets of $U_t$ with size at most $m$, and `eox` (end-of-experiment) is the terminal action. Executing an action $A_t\subseteq U_t$ reveals the outcomes $\{y_{\star,j}\}_{j\in A_t}$ and updates the measured and unmeasured sets for the next step, $t+1$.
+
+\paragraph{Cost and Reward}
+Each action incurs a cost based on the resources it consumes (e.g., time, materials, monetary expense). Let $c(s,a)\in\mathbb{R}_{\ge0}^q$ be a vector representing the $q$ different types of costs associated with taking action $a$ in state $s$. Let $\boldsymbol{\rho}\in\mathbb{R}_{\ge0}^q$ be a user-defined vector of weights that specifies the trade-offs between these different resources. The scalar step cost, $R(s,a)$, is defined as:
+$$
+R(s,a)=
+\begin{cases}
+\boldsymbol{\rho}^{\mathsf T}c(s,a), & \text{if } a\in \mathcal{A}_t\setminus\{\mathrm{eox}\},\\
+0, & \text{if } a=\mathrm{eox}.
+\end{cases}
+$$
+The goal of the MDP is to find a policy that minimizes the total expected discounted cost.
+
+\paragraph{Uncertainty and Goal-Likelihood Functionals}
+To guide the decision-making process, we define two key state-dependent scalar functions based on similarity weights $w_i(s_t)$ over historical records (these weights will be formally defined in a later section). First, we renormalize the weights to consider only the historical compounds for which the target value $g$ is available:
+$$
+\tilde w_i(s_t)=\frac{w_i(s_t)}{\sum_{\ell\in I_g} w_\ell(s_t)}\qquad \text{for } i\in I_g.
+$$
+Using these normalized weights, we define:
+\begin{enumerate}
+    \item \textbf{State-Uncertainty ($H(s_t)$):} The weighted variance of the target property $g$ over the relevant historical data, which serves as a measure of uncertainty about the candidate's potential outcome.
+    $$
+    H(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,\big(g_i-\bar g(s_t)\big)^2, \quad \text{where} \quad \bar g(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,g_i. \tag{1}
+    $$
+    \item \textbf{Goal-Likelihood ($L(s_t)$):} The weighted probability that the candidate's target property falls within a predefined desirable range $[g_{\min},g_{\max}]$.
+    $$
+    L(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,\mathbf{1}[\,g_i\in[g_{\min},g_{\max}]\,]. \tag{2}
+    $$
+\end{enumerate}
+
+\paragraph{Constrained Objective}
+The optimal policy $\pi^\ast$ is one that minimizes the total expected cost, subject to constraints on terminal uncertainty and stepwise feasibility. Specifically, we aim to solve:
+$$
+\pi^\ast \in \arg\min_{\pi}\ \mathbb{E}_\pi\!\left[\sum_{t=0}^{T}\gamma^t\,R\big(s_t,\pi(s_t)\big)\right]
+\quad\text{subject to}\quad
+\begin{cases}
+H(s_T)\le \epsilon,\\
+L(s_t)\ge \tau,\quad \forall t=0,\dots,T-1,
+\end{cases} \tag{3}
+$$
+where $\epsilon > 0$ is the maximum tolerable uncertainty at the terminal state $s_T$, and $\tau \in (0,1)$ is the minimum acceptable goal-likelihood at every intermediate step. The feasibility constraint $L(s_t)\ge\tau$ ensures that the planning process remains on a trajectory toward a successful outcome, while the terminal constraint $H(s_T)\le\epsilon$ guarantees that a decision is made with sufficient confidence.
+
+
+}
+
+
+
+
+
+
+
+
+
+\tc{
+\section{Implicit Model of Environment Dynamics}
+The key challenge is updating the state transition \(s_t \xrightarrow{A_t} s_{t+1}\)—i.e., how the state evolves after executing a batch of assays—when no explicit simulator is available and only historical data \(\mathcal{D}\) can be leveraged to infer dynamics. We address this by constructing an implicit, generative model of the environment's dynamics based on case-based reasoning. This model uses a similarity metric to dynamically re-weight historical compound profiles, forming a belief over plausible outcomes for the candidate compound $x_\star$. This avoids explicit parameterization of transition probabilities and implicitly propagates uncertainty by sampling from historical analogs most relevant to the current state of knowledge.
+
+\paragraph{Similarity Weight Computation}
+The transition model is centered on a similarity weight, $w_i(s_t)$, assigned to each historical compound record $D_i = (x_i, \mathbf{y}_i) \in \mathcal{D}$. These weights quantify the relevance of each historical case to the candidate's current state, $s_t$. The weights are computed using a variance-normalized exponential kernel:
+\begin{equation}
+w_i(s_t) = \exp\left(-\lambda_w \cdot d(s_t, D_i)\right),
+\end{equation}
+where $d(s_t, D_i)$ is a distance metric defined over the features known at step $t$. This includes any initial QSAR predictions for $x_\star$ and the outcomes of assays that have been measured, i.e., $\{y_{\star,j}\}_{j \in M_t}$. The distance compares these known values for the candidate $x_\star$ to the corresponding values for the historical compound $x_i$:
+\begin{equation}
+d(s_t, D_i) = \sum_{k \in \text{known features}} \lambda_k \cdot \frac{(\phi_k(s_t) - \phi_k(D_i))^2}{\sigma_k^2},
+\end{equation}
+Here, $\phi_k(s_t)$ is the value of the $k$-th known feature for the candidate, $\phi_k(D_i)$ is the value for the historical compound, $\sigma_k^2$ is the empirical variance of that feature across $\mathcal{D}$, $\lambda_k$ is a feature-specific weight, and $\lambda_w$ is a global temperature parameter. The variance normalization ensures a dimensionless comparison across features with different scales.
+
+\paragraph{Similarity-Based State Transition}
+The transition from state $s_t$ to $s_{t+1}$ after executing an action (a batch of assays) $A_t \subseteq U_t$ is simulated through a weighted sampling process. First, a historical case is sampled from $\mathcal{D}$ with probability proportional to its similarity weight:
+\[
+I \sim \text{Categorical}\left(\frac{w_1(s_t)}{Z}, \dots, \frac{w_N(s_t)}{Z}\right), \quad \text{where } Z = \sum_{j=1}^N w_j(s_t).
+\]
+Let the selected historical case be $D_I=(x_I, \mathbf{y}_I)$. The outcomes for the assays in the action batch $A_t$ are then "revealed" by taking the corresponding values from this sampled case:
+\[
+\{y_{\star,j} := y_{I,j}\}_{j \in A_t}.
+\]
+The new state $s_{t+1}$ is formed by augmenting the previous state with these newly generated outcomes. Formally, $M_{t+1} = M_t \cup A_t$, and the new state is:
+\[
+s_{t+1} = \big(x_\star,\ \{y_{\star,j}\}_{j\in M_{t+1}}\big).
+\]
+This generative process ensures that the simulated outcomes for the new assays are consistent with a plausible, historically observed compound profile, thereby preserving correlations between assays.
+
+
+\paragraph{Implicit Transition Modeling via Sampling}
+The sampling mechanism described above defines an implicit transition probability distribution $P(s_{t+1} | s_t, A_t)$. This distribution is a mixture model where each component corresponds to one of the historical cases in $\mathcal{D}$. The probability of transitioning to a specific next state $s_{t+1}$ is the total weight of all historical cases that would produce that state:
+\begin{equation}
+P(s_{t+1} | s_t, A_t) = \sum_{i=1}^{N} \frac{w_i(s_t)}{\sum_{j=1}^{N} w_j(s_t)} \cdot \mathbb{I}[s_{t+1} = s_t \oplus \{(a_j, y_{i,j})\}_{j \in A_t}],
+\end{equation}
+where $\oplus$ denotes the state update operation that adds the new assay outcomes and $\mathbb{I}[\cdot]$ is the indicator function. This sampling-based approach approximates the true transition dynamics when the historical dataset $\mathcal{D}$ is sufficiently representative of the underlying system. The quality of the approximation depends on the coverage of $\mathcal{D}$, the appropriateness of the similarity metric, and the dataset size $N=|\mathcal{D}|$.
+
+\paragraph{Bayesian Weight Update}
+After transitioning to the new state $s_{t+1}$, the similarity weights are re-evaluated to reflect the new information. This is not a formal Bayesian update with an explicit likelihood, but rather a recalculation that serves an analogous purpose. The new weights $\{w_i(s_{t+1})\}_{i=1}^N$ are computed using the same distance function as before, but now applied to the augmented state $s_{t+1}$:
+\begin{equation}
+w_i(s_{t+1}) = \exp\left(-\lambda_w \cdot d(s_{t+1}, D_i)\right).
+\end{equation}
+This recalculation step dynamically shifts the model's focus toward historical cases that are most consistent with the expanded set of observed evidence for the candidate $x_\star$. This process, analogous to a belief update in a POMDP (see Appendix~\ref{appendix:pomdp}), allows the planner to refine its predictions and subsequent decisions as more data is gathered.
+
+}
+
+\tc{
+\section{Implicit Bayesian Markov Decision Process (IBMDP)}
+\label{sec:framework_description}
+
+The Implicit Bayesian Markov Decision Process (IBMDP) is a planning framework designed to solve the constrained optimization problem defined in Equation (3). It integrates the implicit, case-based transition model with a powerful planning algorithm to find cost-effective sequences of assays. The core of the framework is a Monte Carlo Tree Search (MCTS) planner that navigates the decision space by simulating potential experimental paths using the generative model derived from historical data. To ensure the robustness of its recommendations, IBMDP employs an ensemble method, aggregating the results of multiple independent planning runs.
+
+The overall workflow proceeds as follows: Historical Data $\mathcal{D}$ informs a Similarity Module, which computes weights $w_i(s_t)$ for the current state $s_t$. These weights drive the implicit transition model used by an MCTS-DPW planner. The planner generates a policy, and this process is repeated across an ensemble of runs. Finally, the policies are aggregated to construct a Maximum-Likelihood Action-Sets Path (MLASP), which constitutes the final recommended experimental plan. The detailed procedure is outlined in Algorithm \ref{alg:Ensemble-IBMDP}.
+
+% \begin{algorithm}[h]
+% \footnotesize
+% \caption{Ensemble IBMDP Algorithm}
+% \label{alg:Ensemble-IBMDP}
+% \begin{algorithmic}[1]
+% \Require Initial state $s_0$, historical data $\mathcal{D}$, similarity weight function $w(s, D_i)$, horizon $T$, number of MCTS iterations $n_{\text{itr}}$, ensemble size $N_e$.
+% \Ensure A Maximum-Likelihood Action-Sets Path (MLASP).
+
+% \State Initialize a list $\Pi$ to store policies from each ensemble run.
+% \For{$j = 1$ to $N_e$}
+%     \State Initialize MCTS-DPW tree with root node for state $s_0$.
+%     \For{$i = 1$ to $n_{\text{itr}}$}
+%         \State Trace a path from the root node based on UCB scores. Let the final node be $s$.
+%         \If{$s$ is not a terminal state (i.e., $H(s) > \epsilon$ or not all constraints met)}
+%             \State Expand the tree by choosing an untried action $A \in \mathcal{A}_t(s)$.
+%             \State \textit{// Simulate next state using the implicit transition model}
+%             \State Sample a historical case $D_I \sim \text{Categorical}(\{w_k(s)\}_{k=1}^N)$.
+%             \State Generate outcomes $\{y_{\star,k} := y_{I,k}\}_{k \in A}$.
+%             \State Form the next state $s' = (x_\star, \{y_{\star,k}\}_{k \in M_t \cup A})$.
+%             \State Calculate the step cost $R(s, A)$.
+%             \State Simulate a rollout from $s'$ to estimate its value.
+%             \State Backpropagate the cost and value estimates up the tree.
+%         \EndIf
+%     \EndFor
+%     \State Extract the optimal policy $\pi_j^*$ from the final MCTS tree.
+%     \State Append $\pi_j^*$ to $\Pi$.
+% \EndFor
+% \State Construct the MLASP by aggregating policies in $\Pi$ via majority voting at each decision step.
+% \State \textbf{return} MLASP
+% \end{algorithmic}
+% \end{algorithm}
+
+
+
+\begin{algorithm}[h!]
+\footnotesize
+\caption{Ensemble IBMDP Algorithm}
+\label{alg:Ensemble-IBMDP}
+\begin{algorithmic}[1]
+\Require Initial state $s_0=(x_\star, M_0=\varnothing)$, historical data $\mathcal{D}$, cost function $R(s,A)$, functionals $H(s), L(s)$, thresholds $\epsilon, \tau$, horizon $T$, iterations $n_{\text{itr}}$, ensemble size $N_e$.
+\Ensure A Maximum-Likelihood Action-Sets Path (MLASP).
+
+\State Initialize policy set $\Pi \leftarrow \varnothing$.
+\For{$j = 1$ to $N_e$} \Comment{Ensemble loop}
+    \State Initialize MCTS tree $\mathcal{T}$ with root node $s_0$.
+    \For{$i = 1$ to $n_{\text{itr}}$} \Comment{MCTS iterations}
+        \State \textbf{Selection:} Traverse $\mathcal{T}$ from $s_0$ using a tree policy (e.g., UCB1) to select a leaf node $s_{leaf}$.
+        \State \textbf{Expansion:} If $s_{leaf}$ is not a terminal state ($H(s_{leaf}) > \epsilon$), choose an untried action $A \in \mathcal{A}_t(s_{leaf})$ and create a new child node $s_{new}$.
+        \State \textbf{Simulation (Rollout):} From $s_{new}$, simulate a trajectory of states and actions using a default policy until a terminal state or horizon $T$ is reached.
+            \State \quad During rollout, for a transition $(s, A) \to s'$, the next state $s'$ is generated by the implicit model: sample $I \sim \text{Cat}(\{w_k(s)\}_{k=1}^N)$ and set $s' = s \oplus \{(a_k, y_{I,k})\}_{k \in A}$.
+            \State \quad The total return $Q$ is the cumulative cost, with a large penalty if $L(s) < \tau$ for any state in the trajectory.
+        \State \textbf{Backpropagation:} Update the visit counts and value estimates for all nodes on the path from $s_{new}$ back to the root using the return $Q$.
+    \EndFor
+    \State Extract the optimal policy $\pi_j^*$ from the final tree $\mathcal{T}$ by selecting the action with the highest value at each node.
+    \State $\Pi \leftarrow \Pi \cup \{\pi_j^*\}$.
+\EndFor
+\State Construct MLASP by aggregating policies in $\Pi$ via majority voting at each decision step.
+\State \textbf{return} MLASP
+\end{algorithmic}
+\end{algorithm}
+IBMDP begins with the initial state $s_0$, which contains the candidate compound $x_\star$ and any pre-existing QSAR predictions, with an empty set of measured assays ($M_0 = \varnothing$). The planner, MCTS with Double Progressive Widening (MCTS-DPW), is particularly well-suited for this problem due to its ability to handle large, combinatorial action spaces—in this case, the power set of unmeasured assays, $\mathcal{P}_{\le m}(U_t)$.
+
+During each simulation step within the MCTS algorithm, the planner must evaluate the consequence of taking an action $A_t$. It does this by invoking the implicit transition model from the previous section. A historical case $D_I$ is sampled based on the current similarity weights $w_i(s_t)$, and the outcomes for the assays in $A_t$ are drawn from this case. This yields a simulated next state, $s_{t+1}$. The planner then recalculates the similarity weights for this new state, $w_i(s_{t+1})$, and evaluates the state-uncertainty $H(s_{t+1})$ and goal-likelihood $L(s_{t+1})$. A state is considered terminal if the uncertainty $H(s)$ falls below the threshold $\epsilon$, and the planner receives a penalty if the feasibility constraint $L(s) < \tau$ is violated at any step. The immediate step cost, $R(s_t, A_t)$, is also recorded. This process allows the MCTS to build a search tree that accurately reflects the trade-off between the cost of assays and the expected information gain, all guided by the historical data.
+
+To mitigate the stochasticity inherent in both the sampling-based transition model and the MCTS algorithm itself, we run the entire planning process multiple times to form an ensemble. Each run produces a complete policy (a recommended sequence of actions). The final recommendation, the MLASP, is constructed by taking a majority vote over the actions recommended by the ensemble policies at each stage of the decision-making process. This ensemble approach ensures that the final plan is robust and not an artifact of a single, potentially noisy, simulation run.
+}
+
+
+
+
+
+
+
+
+\section{Implicit Model of Environment Dynamics}
+The key challenge is updating the transition \(s_t \xrightarrow{a_t} s_{t+1}\)—i.e., how the state evolves after each assay—when no explicit simulator is available and only historical data \(\mathcal{D}\) can be leveraged to infer dynamics. 
+
+To address these challenges, we propose implicit modeling of the environment's dynamics by integrating historical data through a distance-based similarity metric \citep{bellet2013survey}. Unlike traditional MDPs requiring explicit transition models \citep{puterman2014markov}, or kernel RL methods often focused on value approximation \citep{ormoneit2002kernel}, implicit modeling drive a \textit{generative} sampling process based on historical data \citep{alagoz2010markov}. This avoids precise parametrization and implicitly handles uncertainty about the underlying system state by dynamically adjusting data relevance, akin to belief updating in partially observable settings,  enabling efficient multi-step planning (details in Appendix \ref{appendix:pomdp}).
+
+\paragraph{Similarity Weight Computation}
+
+The transition function relies on a similarity weight $w_i(s)$ for each historical data point $D_i$. The similarity weights $W(s, D) = \{w_1(s), \dots, w_N(s)\}$ represent the similarity between the current state $s$ and each historical data point $D_i$. 
+
+\begin{equation}
+w_i(s) = \exp\left(-\lambda_w \cdot d(s, D_i)\right),
+\label{eq:sim_weight_1}
+\end{equation}
+\textcolor{red}{\begin{equation}
+d(s, D_i) = \sum_{j=1}^{M} \lambda_j \cdot \frac{(s_j - D_{i,j})^2}{\sigma_j^2},
+\label{eq:distance_metric_1}
+\end{equation}}
+
+% \begin{equation}
+% d(s, D_i) = \sum_{k=1}^{n} \lambda_k \cdot \frac{(s_k - D_{i,k})^2}{\sigma_k^2},
+% \label{eq:distance_metric_1}
+% \end{equation}
+
+% where $\lambda_w$ is a global sensitivity parameter, $\lambda_k$ is a feature-specific weight, $\sigma_k^2$ is the empirical variance of the $k$-th feature, $n$ is the feature dimension. This structure ensures dimensionless comparison across features with different scales and enables domain knowledge incorporation through $\lambda_k$.
+
+The exponential kernel in Eq. (\ref{eq:sim_weight_1}) ensures that similarity weights decay smoothly with distance, providing better numerical stability compared to polynomial kernels. The variance normalization \textcolor{red}{$\sigma_j^2$} makes the metric scale-invariant across features with different dynamic ranges, enabling meaningful comparisons between features. The hyperparameter $\lambda_w$ controls the bandwidth of the similarity function: larger values lead to more localized similarities, while smaller values create broader neighborhoods of relevant historical data. The feature-specific weights \textcolor{red}{$\lambda_j$} allow domain expertise to be incorporated by emphasizing more reliable or informative features.
+
+\paragraph{Similarity-Based State Transition}
+
+% The state transition is implemented through a weighted sampling process. Given the current state s, a historical state $D_{s_{\text{sampled}}}$ is selected from the dataset $\mathcal{D}$ with probability proportional to its similarity weight $w_i(s)$. This selection is performed using the sampling function $\delta(W, s)$, which maps the similarity weights $W$ and current state $s$ to a probability distribution over the historical dataset: $D_{s_{\text{sampled}}} = \delta(W, s; \mathcal{D})$.
+
+The state transition is implemented through a weighted sampling process. Given the current state s, a historical data \textcolor{red}{$D_{\text{sampled}}$} is selected from the dataset $\mathcal{D}$ with probability proportional to its similarity weight $w_i(s)$. This selection is performed using the sampling function \textcolor{red}{$\delta(W, s)$}, which maps the similarity weights $W$ and current state $s$ to a probability distribution over the historical dataset: $D_{\text{sampled}} = \delta(W, s; \mathcal{D})$.
+
+Given action $a$ at state $s$, the next state $s'$ is generated via:
+
+\begin{equation}
+s' = s \oplus \Delta s(a, D_{\text{sampled}}),
+\end{equation}
+
+ $\Delta s(a, D_\text{sampled}})$ represents the state change observed in the historical data when action $a$ was applied to the sampled data $D_{\text{sampled}}$.  $\oplus$ denotes the state update operation, combining the current state $s$ with the effect of action $a$ based on the sampled historical data. This sampling-based update mechanism enables the system to evolve dynamically by learning from historical state transitions, eliminating the need for an explicit transition function.
+% \paragraph{Similarity-Based State Transition}
+% At decision step $t$ with state $s_t$ and action $a_t$, IBMDP induces a \emph{case-mixture} transition by sampling from historical records. Let $w_i(s_t)=P(Z=i\mid s_t)$ be the posterior weights over records $D_i\in\mathcal{D}$ (Section~\ref{sec:similarity_weights}, Eq.~\eqref{eq:bayes_update_main}). We first draw a latent prototype
+% \[
+% Z \sim \mathrm{Cat}\big(w_1(s_t),\ldots,w_N(s_t)\big),
+% \]
+% then \emph{generate} the next assay outcome from the selected record’s $a_t$-entry,
+% \[
+% y_t \;:=\; y_{Z,a_t}\quad\text{(or a calibrated noise model centered at $y_{Z,a_t}$),}
+% \]
+% and update the state by appending the observed pair,
+% \[
+% s_{t+1}\;=\; s_t \oplus (a_t, y_t),
+% \]
+% where $\oplus$ denotes set-union/concatenation of the assay–outcome pair to the current compound’s partial profile. Equivalently, the induced transition kernel is the mixture
+% \begin{equation}
+% \label{eq:ib_transition_mixture}
+% T_{\text{IB}}(s_{t+1}\mid s_t,a_t)
+% \;=\;
+% \sum_{i=1}^N w_i(s_t)\;
+% \delta_{\,s_t \oplus (a_t,\, y_{i,a_t})}\,(s_{t+1}),
+% \end{equation}
+% optionally restricted by a compatibility mask $\mathbf{1}\{\mathrm{compat}(s_t,D_i)\}$ inside $w_i(s_t)$. This similarity-based, generative transition eliminates the need for an explicit model of $T(s'\!\mid s,a)$ while preserving cross-assay correlations present in historical records. (Weights are then updated via Bayes’ rule; see Eq.~\eqref{eq:bayes_update_main}.)
+
+
+\paragraph{Implicit Transition Modeling via Sampling}
+\label{sec:implicit_transition_modeling}
+
+The transition function $\mathcal{T}(s, a, s')$ is not explicitly defined through a known analytical function. Instead, it is implicitly modeled using a weighted sampling process that leverages historical data $\mathcal{D}$ and the similarity weights vector $W$. 
+The transition probability from state $s$ to state $s'$ given action $a$ is defined as:
+\begin{equation}
+P(s' | s, a) = \sum_{i=1}^{N} \frac{w_i(s)}{\sum_{j=1}^{N} w_j(s)} \cdot \mathbb{I}[s' = s \oplus \Delta s(a, D_i)],
+\label{eq:transition_probability_main}
+\end{equation}
+where: $\mathbb{I}[\cdot]$ is an indicator function that ensures the state update conforms to the sampled transition. $N$ denotes the total number of historical data points. This process allows the transition to a new state $s'$ to be based on past data points most similar to the current state $s$, according to a variance-normalized distance metric.
+
+This sampling-based approach approximates the true transition dynamics $P(s'|s,a)$ when the historical dataset $\mathcal{D}$ is sufficiently representative of the underlying system. The approximation quality depends on three key factors: (1) the coverage of $\mathcal{D}$ relative to the reachable state space, (2) the appropriateness of the similarity metric for the problem domain, and (3) the sample size $N = |\mathcal{D}|$. Under regularity conditions on the similarity function, and ideally when $\mathcal{D}$ is drawn i.i.d. from the true state distribution, the empirical transition probabilities converge to the true probabilities as $N \to \infty$. In practice, while compounds in $\mathcal{D}$ may exhibit dependencies (e.g., structural similarities, experimental correlations), the method remains robust as the similarity-weighted sampling naturally emphasizes the most relevant historical examples for each decision context. For finite datasets, the method provides a principled way to handle uncertainty about system dynamics without requiring explicit model specification.
+
+\paragraph{Bayesian Weight Update}
+
+After the transition to a new state $s'$, the similarity weights $W$ are updated based on the new state and historical data. The updated weights $W'$ are computed as:
+\begin{equation}
+W' = \text{update}(W, s', \mathcal{D})
+\end{equation}
+
+
+where the update mechanism involves recalculating the similarity weights $W'$ for the new state $s'$ using the variance-normalized distance metric \textcolor{red}{(as defined in Eq. (\ref{eq:sim_weight_1}) and Eq. (\ref{eq:distance_metric_1})) }and the historical data $\mathcal{D}$. For each 
+\begin{equation}
+w_i(s') = \exp\left(-\lambda_w \cdot d(s', D_i)\right),
+\end{equation}
+
+and re-normalized so that $\sum_i w_i(s') = 1$. This allows the system to continuously shift attention to historical experiences most relevant to the new state.This process dynamically adjusts the state transition based on the updated belief about the system, providing a probabilistic framework for modeling uncertainties.
+
+% \paragraph{Bayesian Weight Update}
+% Let $Z\in\{1,\ldots,N\}$ be a latent index over historical records $D_i\in\mathcal{D}$ and let 
+% $w_i(s_{t-1}) \equiv P(Z=i \mid s_{t-1})$ denote the \emph{prior} weights before step $t$. 
+% After executing assay $a_t$ and observing $o_t=(a_t,y_{N+1,a_t})$, the state updates to 
+% $s_t=s_{t-1}\cup\{(a_t,y_{N+1,a_t})\}$. 
+% We then update the record weights by Bayes’ rule:
+% \begin{equation}
+% \label{eq:bayes_update_main}
+% w_i(s_t)
+% = P(Z=i \mid o_t, s_{t-1})
+% = \frac{P(o_t \mid Z=i, s_{t-1})\, w_i(s_{t-1})}
+%        {\sum_{j=1}^N P(o_t \mid Z=j, s_{t-1})\, w_j(s_{t-1})},
+% \qquad \sum_{i=1}^N w_i(s_t)=1.
+% \end{equation}
+% We instantiate the likelihood with the \emph{kernel-as-likelihood} form based on the variance-normalized distance in 
+% Eqs.~(\ref{eq:similarity_weight_main})--(\ref{eq:distance_metric_main}):
+% \begin{equation}
+% \label{eq:kernel_likelihood}
+% P(o_t \mid Z=i, s_{t-1})
+% \;\propto\; 
+% K_\eta\!\big(s_t,D_i\big)
+% \;=\; \exp\!\big(-\lambda_w\, d(s_t, D_i)\big)\,
+% \mathbf{1}\{\mathrm{compat}(s_t,D_i)\},
+% \end{equation}
+% where $d(\cdot,\cdot)$ is the variance-normalized distance, $\lambda_w>0$ is a temperature, 
+% and $\mathbf{1}\{\mathrm{compat}(\cdot)\}$ optionally masks records that contradict already-observed assays.
+% Equivalently, defining unnormalized weights 
+% $\tilde w_i(s_t)=\exp(-\lambda_w d(s_t,D_i))\,\mathbf{1}\{\mathrm{compat}(s_t,D_i)\}\,w_i(s_{t-1})$,
+% the normalized posterior is
+% \begin{equation}
+% \label{eq:normalize_weights}
+% w_i(s_t)=\frac{\tilde w_i(s_t)}{\sum_{j=1}^N \tilde w_j(s_t)}.
+% \end{equation}
+% This Bayesian case-based update \emph{carries information across time}, shifting probability mass toward historical records most compatible with the new state, and thereby provides a coherent, probabilistic mechanism for uncertainty handling in subsequent planning.
+
+
+\section{Implicit Bayesian Markov Decision Process (IBMDP)}
+
+\label{sec:framework_description}
+
+
+
+
+The algorithm workflow can be conceptualized as the following information flow:\\
+Historical Data $\mathcal{D} \rightarrow$ Similarity Module (calculating $W(s)$) $\rightarrow$ MCTS-DPW (using implicit transitions) $\rightarrow$ Policy Generation $\rightarrow$ Ensemble Aggregation \& MLASP construction $\rightarrow$ Recommended Action. This pipeline highlights how historical data drives decision-making through similarity-weighted sampling and ensemble aggregation. (Pseudocode in Algorithm \ref{alg:Ensemble-IBMDP}.)
+
+\begin{algorithm}[h]
+\footnotesize
+\caption{Ensemble IBMDP Algorithm}
+\label{alg:Ensemble-IBMDP}
+\begin{algorithmic}[1]
+\Require Initial state $s_0$, historical data $\mathcal{D}$, similarity function $W$, Bayesian update function $\beta$, horizon $H$, number of iterations $n_{\text{itr}}$, number of ensemble runs $N_e$, number of visits $N(s)$ to state $s$ and $N(s,a')$ to state-action pair $(s,a')$
+\Ensure Pareto front of state uncertainty vs. expected utility costs
+
+\State Initialize an array $\mathcal{P}$ to store Pareto fronts
+\For{$j = 1$ to $N_e$}
+    \State Initialize MCTS-DPW tree with root node representing $s_0$
+    \For{$i = 1$ to $n_{\text{itr}}$}
+        \State $s \gets s_0$
+        \While{not terminal and within horizon $H$}
+            \State Select action $a$ using UCB policy:
+            $
+            a = \argmax_{a' \in \mathcal{A}(s)} \left( Q(s, a') + c \sqrt{\frac{\ln N(s)}{N(s, a')}} \right)
+            $
+            \State Simulate next state $s'$ using Bayesian update via sampling:
+            $
+            s' = \beta(s,\mathcal{D}, a)
+            $
+            \State Update similarity weights $W$ based on new state $s'$
+            \State Update tree with $s'$ and reward $R(s, a)$
+            \State $s \gets s'$
+        \EndWhile
+        \State Backpropagate rewards and update $Q$ values along the path
+    \EndFor
+    \State $\pi_j^* \gets$ Extract optimal policy from tree
+    \State $\mathcal{P}_j \gets$ Compute Pareto front from $\pi_j^*$
+    \State Append $\mathcal{P}_j$ to $\mathcal{P}$
+\EndFor
+\For{each uncertainty level $u$}
+    \State $A^*_u = \arg\max_{A} \sum_{j=1}^{N_e} \mathbb{I}(A \in \mathcal{P}_j(u))$
+\EndFor
+\State Construct Maximum Likelihood Action Sets Path (MLASP) from $A^*_u$
+\State \textbf{return} MLASP
+\end{algorithmic}
+\end{algorithm}
+
+
+The algorithm starts with a partially known initial observed state $s$ (representing currently measured features). The action set at each state, represented as the power set of available assays $\mathcal{P}(A)$, may be constrained by the maximum number of assays $m$ (i.e., $\mathcal{A}_m$). Transitions between states are modeled using historical data and similarity weights, as outlined in the formulation section. By constructing an implicit generative model based on $\mathcal{D}$, IBMDP avoids explicit parametrization of transition probabilities $P(s'|s,a)$. Instead, transitions in the observed state are simulated by sampling from historical data, weighted by similarity to the current observed state $s$. This implicitly models the effect of actions and subsequent observations on the agent's knowledge or belief about the hidden true state. This method significantly reduces modeling complexity while retaining the flexibility to refine decisions as new data become available. %This framework aims to strategically select assays (actions) to minimize costs and maximize information gain (reduce uncertainty about the hidden state), particularly in high-dimensional decision spaces, such as assays scheduling in drug discovery.
+
+IBMDP uses Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW) to navigate through large state spaces without exhaustive data collection to balance exploration and exploitation in a computationally efficient manner. Furthermore, the framework incorporates a Bayesian sampling method (realized through the implicit transition modeling detailed in Section~\ref{sec:implicit_transition_modeling} and utilizing the Bayesian update function $\beta$), continuously refining the policy to incorporate new information, thus ensuring that the decision-making process adapts to changes in state uncertainty and target feature values over time. To enhance robustness and accuracy, IBMDP integrates an ensemble of multiple policies generated from independent runs to mitigate inference bias and reduces variance. This combination of implicit modeling, dynamic policy adjustment, and ensemble learning offers a powerful tool for optimizing resource usage in complex experimental designs. Hyperparameter tuning and time complexity discussion can be found in the \textcolor{red}{(Appendix ~\ref{appendix:hyperparameters} and ~\ref{appendix:computational_complexity})}. 
+
+% Xiang, see what you think about this paragraph to replace the following one. I feel like we haven't introduced the idea of a policy enough, and jump directly to talking about the ensemble features for a Parteo front.
+
+% IBMDP uses Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW) to navigate through large, continuous state spaces and balance exploration and exploitation in a computationally efficient manner. By sampling the implcit transition distribution and then utilizing Bayesian updating of the similarity weights based on new "evidence" obtained for compound x, and accounting for target uncertainty and likelihood, the decision-making process searches for policies which fulfill objective constraints and accounts for information gain over time in a principled manner. When the algorithm terminates it returns a stochastic policy, which is a mapping from states to probability distributions over actions. 
+% The framework accounts for the cumulative costs (time, monetary, etc) of each action, therefore each policy has an approximate cost at covergence. Furthermore, because we may calculate the uncertainty in target features at the initial and final states, we may associate to each policy an information gain. By running the algorithm for various thresholds of information gain, and optimizing the cost at each, we may generate a Pareto front of policies, each giving an optimal tradeoff between these two often competing objectives. As an additional step to enhance robustness, IBMDP incorporates an ensemble method to combine information from multiple indepenent runs of the algorithm at each point on the Pareto front to ensure suggested policies are robust against variance in sampling and the policy search. This combination of implicit modeling, dynamic policy adjustment, and ensemble learning offers a powerful tool for optimizing resource usage in complex experimental designs. Hyperparameter tuning and time complexity discussion can be found in the \textcolor{red}{(Appendix ~\ref{appendix:hyperparameters} and ~\ref{appendix:computational_complexity})}. 
+
+
+
+
+\section{Experiments}
+
+\label{sec:exp_setup}
+
+\subsection{Brain Penetration Assays}
+
+We evaluate IBMDP on a sequential assay–planning task for central nervous system (CNS) drug discovery, where the goal is to decide \emph{which assays to run, and in what order} to minimize operational cost while reaching high confidence about a candidate’s brain penetration. A critical determinant is the compound’s ability to cross the blood–brain barrier (BBB). Cheap, fast \emph{in vitro} transporter assays (e.g., P-glycoprotein, PgP; Breast Cancer Resistance Protein, BCRP) provide early signal, whereas the \emph{in vivo} unbound brain-to-plasma partition coefficient ($k_{\text{puu}}$) is slower and far more expensive but offers a more definitive assessment.
+
+We analyze a dataset with $N{=}220$ compounds that have complete measurements across all study features (no missing values), including \emph{in vitro} transporter activities (100\,nM PgP, 1\,\textmu M PgP, 100\,nM BCRP) and \emph{in~vivo} $k_{\text{puu}}$. The dataset reflects operational reality: \emph{in~vivo} readouts are typically available only for a small fraction of compounds due to resource constraints. QSAR predictors (e.g., $\text{QSAR}_{\text{1uM\_PgP}}$, $\text{QSAR}_{\text{100nM\_BCRP}}$) are available for all compounds. Each \emph{in vitro} transporter assay costs \$400 with 7-day turnaround, and the \emph{in vivo} $k_{\text{puu}}$ assay costs \$4000 with 21-day turnaround. We allow up to 3 assays in parallel per decision step, which constrains the action set. A compound with $k_{\text{puu}}$ more than 0.5 is considered to have good brain penetration potential.
+
+Assay planning balances three objectives: (i) \textbf{reducing state uncertainty} $\mathcal{H}(s)$ on the target property $k_{\text{puu}}$, (ii) \textbf{increasing goal likelihood} $\mathcal{L}(s)$ that $k_{\text{puu}}$ lies within the desired (druggable) range, and (iii) operating under \textbf{resource constraints} (money/time). State uncertainty $\mathcal{H}(s)$ and goal likelihood $\mathcal{L}(s)$ are computed as in Section~\ref{sec:state_uncertainty_likelihood}. An episode terminates when the joint criterion in Section~\ref{sec:terminal_condition} is met:
+$\mathcal{H}(s_T)\!\le\!\epsilon$ and $\mathcal{L}(s_t)\!\ge\!\tau$ for all intermediate steps. Unless stated, uncertainty levels are discretized into 10 bins to summarize policies across different evidence regimes (used to construct MLASP). We report outcomes relative to the conventional decision strategy described below and highlight monetary savings when IB\mbox{-}MDP satisfies the same terminal criterion $(\epsilon,\tau)$.
+
+\begin{figure}[!th]
+    \centering
+    \includegraphics[width=1.0\linewidth]{figs/replotted.png}
+    \caption{
+    Monetary-prioritized IBMDP results with MLASPs for 4 representative compounds, ordered by $k_{\text{puu}}$ values to illustrate variations in QSAR prediction and recommended actions. 
+%    For $k_{\text{puu}}$ = 0.53, $\text{QSAR}_{\text{1uM\_PgP}} = 5.0$, $\text{QSAR}_{\text{100nM\_BCRP}} = 9.6$, and $\text{QSAR}_{\text{mrt}} = 0.99$. The IBMDP recommends action is [100nM\_BCRP] (top left). 
+%    For $k_{\text{puu}}$ = 0.53, $\text{QSAR}_{\text{1uM\_PgP}} = 0.903$, $\text{QSAR}_{\text{100nM\_BCRP}} = 8.5$, and $\text{QSAR}_{\text{mrt}} = 2.64$. The recommended action is [100nM\_BCRP] (top right). 
+%    For $k_{\text{puu}}$ = 0.54, $\text{QSAR}_{\text{1uM\_PgP}} = 1.68$, $\text{QSAR}_{\text{100nM\_BCRP}} = 1.3$, and $\text{QSAR}_{\text{mrt}} = 1.82$. The IBMDP suggests actions are either [100nM\_PgP, 100nM\_BCRP] or [1uM\_PgP, 100nM\_BCRP] (bottom left). 
+%    For $k_{\text{puu}}$ = 0.64, $\text{QSAR}_{\text{1uM\_PgP}} = 21.4$, $\text{QSAR}_{\text{100nM\_BCRP}} = 0.73$, and $\text{QSAR}_{\text{mrt}} = 1.2$. Recommended actions include [1uM\_PgP], indicating a high probability of effectiveness under the given experimental conditions (bottom right).
+    }
+    \label{fig:graph1}
+\end{figure}
+
+The decision-making process in real drug discovery settings often relies on simple heuristic rules, primarily using QSAR predictions. In the setting of brain penetration assays, a compound is considered \textbf{promising} (i.e.  $0.5 \leq k_{\text{puu}} \leq 1$) if:  
+  $\text{QSAR}_{\text{1uM\_PgP}} < 2$,  
+  $\text{QSAR}_{\text{100nM\_BCRP}} < 2$, and  
+A compound is considered \textbf{non-promising} (i.e. $ k_{\text{puu}} \leq 0.5$) if either:  
+  $\text{QSAR}_{\text{1uM\_PgP}} > 4$ or  
+  $\text{QSAR}_{\text{100nM\_BCRP}} > 4$
+We present three scenario-based case studies designed to probe IB\mbox{-}MDP in regimes where conventional decision heuristics may find challenging:\\ 
+(i) \textbf{Baseline confirmation.} Compounds with uniformly low QSARs ($< 2$) and $k_{\text{puu}}$ in the target range. The sanity check verifies that IBMDP agrees with standard playbooks when signals are clear. \\
+(ii) \textbf{Heuristic challenge.} Compounds with borderline or conflicting QSARs (at least one $> 4$). Here, simple thresholding is unstable; we test whether IB\mbox{-}MDP integrates cross-assay evidence to decide if additional, cost-effective testing is warranted. \\
+(iii) \textbf{Opportunity discovery.} Compounds with high QSARs ($> 4$) yet acceptable $k_{\text{puu}}$. These are potential false negatives under heuristic rules; we assess whether IB\mbox{-}MDP can surface low-cost validation sequences that preserve candidates otherwise discarded.
+
+
+
+%We employ the IBMDP algorithm, integrated with MCTS solver using DPW. The key hyperparameters were selected based on algorithm design considerations and practical guidelines as detailed in Appendix~\ref{appendix:hyperparameters}: this solver runs for $n_{\text{itr}} = 20,000$ iterations, with an exploration constant of $c=5.0$, and $N_e=50$ ensembles, providing a balance between exploring new actions and exploiting known outcomes. These parameter choices follow established practical guidelines for similarity bandwidth, ensemble size, and MCTS parameters that optimize both computational efficiency and decision quality.
+
+As shown in Table 2, our results show that IBMDP can lower costs to the \$400-\$800 range compared to traditional heuristic approaches costing approximately \$5200, an 84-92\% cost saving while maintaining decision quality. 
+
+\begin{table}[h]
+\centering
+\caption{Cost Comparison between Traditional Approach and IBMDP for Selected Compounds.}
+\label{tab:new_data_comparison}
+\scriptsize
+\begin{tabular}{@{}ccccccccc@{}}
+\toprule
+
+
+\multicolumn{3}{c}{QSAR Predictor} & \multicolumn{4}{c}{Assays}  & \multicolumn{2}{c}{Cost x100}\\ % Multi-column headers
+\cmidrule(lr){1-3} \cmidrule(lr){4-7} \cmidrule(lr){8-9} % Partial lines under multi-columns
+1uM & 100nM & mrt &  kpuu & 100nM & 1uM & 100nM& Trad.&IBMDP  \\ % Second row of headers
+PgP & BCRP & & & PgP& PgP& BCRP&  & \\ % Empty row for vertical alignment (optional)
+
+\midrule\\
+1.7 & 1.3 & 1.8 & 0.54 & 1.1 & 0.8 & 1.3 & 52 & 4 - 8 \\\\
+0.9 & 8.5 & 2.6 & 0.53 & 2.2 & 1.1 & 14.2 & 52 & 4 \\\\
+21.4 & 0.7 & 1.2 & 0.64 & 17.4 & 19.7 & 0.8 & 52 & 4 - 8 \\\\
+5.0 & 9.6 & 1.0 & 0.53 & 15.9 & 12.9 & 8.2 & 52 & 8 \\\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+%In the baseline scenario, IBMDP recommends sequences costing \$400-\$800, significantly less than the conventional approach of running all assays (\$5200 = \$4000$_{\text{kpuu}}$ + 3 $\times$ \$400$_{\text{transporter}}$). In the heuristic challenge scenario, IBMDP proposes efficient action sequences (e.g., single assay, \$400 cost), whereas traditional heuristics would discard potentially viable compounds. For the opportunity discovery scenario (high QSARs), IBMDP successfully identifies cost-effective action sequences (e.g., [100nM\_PgP, 1uM\_PgP], cost \$800) that significantly reduce uncertainty, finding value where traditional rules fail.
+\subsection{Simulation with Synthetic Data}
+We benchmarked IBMDP using synthetic datasets with known structures, a controlled setting allows for a principled assessment of our similarity-based approach against a computable optimal policy, a validation not possible with real-world data alone (full details in the \textcolor{red}{(Appendix ~\ref{appendix:benchmark})}.). We established a baseline policy through Value Iteration (VI) with exact theoretical uncertainty calculations (VI-Theo), and compared IBMDP against both VI-Theo and a VI variant using similarity-based estimation (VI-Sim). Over 100 independent iterations, IBMDP's primary recommendations achieved 47\% alignment with the theoretically optimal VI-Theo policy. In contrast, the deterministic VI-Sim approach achieved only 36\% alignment. The advantage of our ensemble approach is further highlighted by the fact that the optimal action was contained within IBMDP's top two recommendations 66\% of the time. This demonstrates that the MCTS-based ensemble planner provides more robust and effective policy space coverage than a deterministic approach. 
+
+\begin{table}[ht]
+\centering
+\caption{Policy Alignment with Theoretical Baseline}
+\label{tab:policy_alignment}
+\begin{tabular}{lcc}
+\toprule
+Method & Matches & Match Rate (\%) \\
+\midrule
+IBMDP Top 1 & 47 & 47.0 \\
+IBMDP Top 2 & 66 & 66.0 \\
+VI Similarity & 36 & 36.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The superior coverage of IBMDP is due to this fundamental difference in policy generation. While VI methods converge to a single deterministic policy, potentially missing equally valuable alternatives, IBMDP's ensemble approach allows it to identify multiple high-value feature combinations through independent policy searches. This is particularly valuable in assay selection, where multiple feature combinations may yield similar information gains. The results suggest that ensemble-based policy generation provides more robust recommendations by identifying these equivalent policies, while deterministic approaches may arbitrarily select among equally valuable options.
+
+\section{Conclusions}
+\label{sec:conclusions}
+To achieve case-guided planning, we presented IBMDP, a reinforcement learning framework that turns historical cases into a generative model for sequential assay selection. By weighting historical cases based on similarity, the algorithm enables robust, multi-step planning with Monte Carlo Tree Search without requiring an explicit transition function. The application to a real-world drug discovery problem demonstrated it uncovers ground truth of a compound with fewer, cheaper assays. This work establishes a powerful methodology for leveraging past experience to guide future experiments, with broad applicability in fields beyond drug discovery where historical data is abundant but mechanistic models are scarce.
+% In this study, we introduced IBMDP, a novel framework designed to enhance sequential decision-making in resource-constrained environments such as drug discovery. By leveraging historical data through a similarity-based metric and employing an MCTS planner with implicit belief updates (conceptually framed as an approximate POMDP in Appendix~\ref{appendix:pomdp}), IBMDP effectively navigates complex experimental design challenges to optimize for cost and information gain.
+
+
+% The IBMDP framework's notable advantage lies in its ability to achieve cost-effective uncertainty reduction, often by identifying experimental paths that do not rely solely on the most expensive assays. This improves efficiency and can accelerate decision timelines. The use of an ensemble method \citep{dietterich2000ensemble, lakshminarayanan2017simple}, which aggregates policies from multiple MCTS runs, is crucial for reducing variance and enhancing robustness against the inherent stochasticity of its sampling-based model and planner. Furthermore, the generation of a Maximum Likelihood Action Sets Path (MLASP, see Section~\ref{sec:mlasp}), guided by likelihood constraints, ensures consistent and reliable decision quality.
+
+% Overall, IBMDP offers enhanced adaptability, precision, and resource optimization compared to traditional heuristic methods and simpler VI-based strategies, as evidenced by both application-specific results and benchmark comparisons (see Appendix~\ref{appendix:benchmark}). This comprehensive, data-driven framework shows strong potential for streamlining sequential decision-making tasks not only in drug discovery but also in other fields requiring strategic resource management under uncertainty.
+
+%\section{Broader Impacts}
+
+%The IBMDP framework provides a versatile approach to adaptive decision making, offering benefits beyond preclinical assay scheduling. By integrating historical data, implicit Bayesian updates, and ensemble methods, the framework enhances decision-making efficiency in various fields such as healthcare, logistics, and financial risk management. Its ability to handle uncertainty and resource constraints ensures robust, data-driven decisions, making it a valuable tool to improve outcomes in diverse industries.
+
+
+
+
+
+\section{Related Work}
+
+\textbf{MDPs and Model-Based RL.}
+MDPs formalize sequential decision-making \citep{puterman2014markov}; model-based RL learns dynamics for planning \citep{sutton2018reinforcement, kaiser2019model, moerland2023model}. Kernel-based RL leverages similarity primarily for value approximation or smoothing learned transitions \citep{ormoneit2002kernel, kveton2012kernel, xu2007kernel}. IBMDP uses similarity to build a \emph{generative}, nonparametric transition \emph{without} \((s,a,s')\) tuples—sampling assay outcomes from historical records rather than learning explicit kernels over next-states.
+
+\textbf{Bayesian RL and Bayesian Optimization.}
+BRL maintains posteriors over model parameters or values and samples explicit MDPs (e.g., PSRL) \citep{ghavamzadeh2015bayesian, osband2013more, agrawal2017posterior}. BO targets one-shot improvement of objective functions \citep{griffiths2020constrained, gomez2018automatic}. IBMDP avoids explicit parameter posteriors and performs \emph{Bayesian case-based generation} via similarity-weighted reweighting of records, enabling \emph{multi-step} planning with costs and feasibility constraints.
+
+\textbf{Bayesian Experimental Design and Implicit Models.}
+Canonical single-step BO/BED methods are myopic and assume an explicit likelihood or simulator\citep{chaloner1995bayesian, rainforth2024modern}; implicit-BED handles intractable likelihoods with info-theoretic surrogates or policy learning \citep{kleinegesse2020bayesian, kleinegesse2021gradient, ivanova2021implicit}.  IBMDP embeds an implicit model inside an \emph{RL planner} (MCTS-DPW), trading off cost, time, and feasibility—not solely information gain.
+
+\textbf{Constrained MDPs and POMDPs.}
+CMDPs typically constrain cumulative costs \citep{achiam2017constrained}; our constraints target \emph{state} properties (terminal uncertainty, per-step likelihood) enforced during planning. The setting is akin to POMDPs \citep{kaelbling1998planning}; our similarity-weighted posterior over records acts as an \emph{implicit belief}.\textcolor{red}{While multi-step RL/POMDP solvers require simulators or $(s,a,s')$ tuples, IBMDP uses a \emph{similarity-weighted, implicit generative model} built directly from historical assay profiles, preserving cross-assay dependence without learning explicit dynamics. A direct benchmark is therefore not strictly comparable without substantial adaptation: (i) redefining utilities over \emph{assays} rather than inputs, (ii) adding \emph{cost-aware} batching and a principled \emph{stopping} rule aligned with our constraints on $H(s)$ and $L(s)$, and (iii) supplying a \emph{posterior predictive} consistent with the no-simulator setting (Appendix~\ref{appendix:pomdp}).}
+
+\textbf{Ensembles in RL.}
+Ensembles improve robustness and uncertainty estimates \citep{dietterich2000ensemble, zhou2012ensemble, wiering2008ensemble, osband2016deep, lakshminarayanan2017simple}. IBMDP use ensembling pragmatically to stabilize stochastic planning.
+
+\textbf{Application Context.}
+Prior RL in biomedicine focuses on trials or molecule generation/synthesis \citep{bennett2013artificial, eghbali2019markov, abbas2007clinical, fard2018bayesian, wang2021multi, bengio2021flow, you2018graph, zhou2019optimization, segler2018planning}. Assay selection in early discovery remains underexplored. IBMDP supplies a practical planner that converts historical assay records into a coherent, generative transition model with operational constraints, addressing the “no \((s,a,s')\)” regime typical of discovery.
+
+% \tc{\paragraph{Scope and comparability of baselines.}
+% Our task is \emph{sequential} assay \emph{planning} with batching and a \emph{stop} action under \emph{state constraints} on uncertainty and feasibility. Canonical single-step BO/BED methods are myopic and assume an explicit likelihood or simulator, while multi-step RL/POMDP solvers require simulators or $(s,a,s')$ tuples. By contrast, IBMDP uses a \emph{similarity-weighted, implicit generative model} built directly from historical assay profiles, preserving cross-assay dependence without learning explicit dynamics. A direct benchmark is therefore not strictly comparable without substantial adaptation: (i) redefining utilities over \emph{assays} rather than inputs, (ii) adding \emph{cost-aware} batching and a principled \emph{stopping} rule aligned with our constraints on $H(s)$ and $L(s)$, and (iii) supplying a \emph{posterior predictive} consistent with the no-simulator setting.
+
+% To keep comparisons faithful, we include a \emph{single-step myopic baseline} implemented on the \emph{same implicit posterior predictive} (no lookahead), alongside practitioner heuristics; this isolates the contribution of IBMDP’s \emph{multi-step} planning and constraint handling.
+}
+
+\section{Limitations}
+While IBMDP performs well in our settings, several limitations merit attention for deployment:
+
+\textbf{Historical data coverage.} Effectiveness hinges on the quality/representativeness of $\mathcal{D}$; gaps or bias can yield suboptimal choices. Unlike model-free RL with exploration, similarity-based sampling cannot discover strategies absent from $\mathcal{D}$—though in discovery, stable physico-chemical regularities partly mitigate this risk.
+
+\textbf{Similarity metric assumptions.} The exponential kernel over (normalized) Euclidean distances assumes these distances reflect assay behavior. Nonlinear/threshold biology may violate this; domain-tailored metrics may be required to capture structure–activity relations.
+
+\textbf{Scalability.} Per-iteration cost is $O(|\mathcal{D}|\,d)$, yet large $|\mathcal{D}|$ or high $d$ can strain memory/compute; enterprise-scale use may need distributed infrastructure or data subsampling.
+
+\textbf{Hyperparameter sensitivity.} Performance depends on tuning $\{\lambda_w,\lambda_j,N_e,c,\epsilon,\tau\}$; robustness across programs may require expert priors or nontrivial validation budgets.
+
+\textbf{Approximation quality.} Guarantees rely on regularity conditions that may not hold; sparse $\mathcal{D}$ degrades the POMDP approximation and can induce overconfidence.
+
+\textbf{Outlook.} Promising directions include learning adaptive similarity metrics, active data acquisition to patch coverage gaps, and hybridizing with model-free components for cases where historical support is weak.
+
+\newpage
+\bibliography{IB-MDP_paper}
+\bibliographystyle{iclr2026_conference}
+
+\newpage
+\appendix
+{\LARGE {Appendix}}
+\section{Conceptual Framing of IB-MDP as a POMDP}
+\label{appendix:pomdp}
+
+This appendix outlines how the Implicit Bayesian Markov Decision Process (IB-MDP) framework can be interpreted within the conceptual structure of a Partially Observable Markov Decision Process (POMDP). While standard POMDPs rely on explicitly maintaining and updating a belief state distribution over hidden states, IB-MDP employs a data-driven, similarity-weighted sampling approach. This mechanism serves as a practical heuristic to approximate the belief dynamics inherent in POMDPs, particularly in information-gathering scenarios. Below, we detail the mapping between IB-MDP and POMDP components and elaborate on their conceptual relationship.
+
+\subsection{POMDP Framework Overview}
+
+A POMDP is formally defined by the tuple \(\langle \mathcal{S}, \mathcal{A}, \Omega, P, O, R, \gamma \rangle\), where:
+\begin{itemize}
+    \item \( \mathcal{S} \): A set of hidden states, unobservable by the agent.
+    \item \( \mathcal{A} \): A set of actions available to the agent.
+    \item \( \Omega \): A set of possible observations.
+    \item \( P(s' \mid s, a) \): The state transition probability function, \(P: \mathcal{S} \times \mathcal{A} \times \mathcal{S} \to [0, 1]\).
+    \item \( O(\omega \mid s', a) \): The observation probability function, \(O: \Omega \times \mathcal{S} \times \mathcal{A} \to [0, 1]\).
+    \item \( R(s, a) \): The reward function, \(R: \mathcal{S} \times \mathcal{A} \to \mathbb{R}\).
+    \item \( \gamma \): A discount factor (\( 0 \leq \gamma < 1 \)).
+\end{itemize}
+
+Since the agent cannot observe \( s \in \mathcal{S} \) directly, it maintains a \textbf{belief state} \( b(s) \), which is a probability distribution over \( \mathcal{S} \), representing the agent's belief about the current hidden state. This belief is updated after taking action \( a \) and receiving observation \( \omega \) using Bayes' theorem:
+\[
+b'(s') = \eta \cdot O(\omega \mid s', a) \sum_{s \in \mathcal{S}} P(s' \mid s, a) b(s),
+\]
+where \( \eta \) is a normalizing constant ensuring \( \sum_{s'} b'(s') = 1 \). The term \( \sum_{s \in \mathcal{S}} P(s' \mid s, a) b(s) \) represents the predicted belief before observing \( \omega \).
+
+\subsection{IB-MDP Framework Overview}
+
+IB-MDP is tailored for scenarios, like experimental design in drug discovery, where the true state (e.g., a compound's complete profile) is only partially known. Instead of an explicit belief state, IB-MDP simulates transitions using historical data:
+\[
+P(s'_{\text{observed}} \mid s_{\text{observed}}, a) = \sum_{i=1}^N \frac{w_i(s_{\text{observed}})}{\sum_{j=1}^N w_j(s_{\text{observed}})} \cdot \mathbb{I}\left[s'_{\text{observed}} = s_{\text{observed}} \oplus \Delta s(a, D_i)\right].
+\]
+Here:
+\begin{itemize}
+    \item \( s_{\text{observed}} \): The currently observed state (e.g., measured features).
+    \item \( \mathcal{D} = \{D_i\}_{i=1}^N \): A historical dataset containing past trajectories or state examples.
+    \item \( w_i(s_{\text{observed}}) = \exp\left(-\lambda_w \cdot d(s_{\text{observed}}, D_i)\right) \): Similarity weight between \( s_{\text{observed}} \) and historical data point \( D_i \).
+    \item \( d(\cdot, \cdot) \): A distance metric defined over the observed features.
+    \item \( \Delta s(a, D_i) \): The state change (often revealing new feature values) associated with action \( a \) in the context of \( D_i \).
+    \item \( \oplus \): An operator that updates the observed state, typically by augmenting it with newly revealed information from \( \Delta s \).
+    \item \( \mathbb{I}[\cdot] \): The indicator function.
+\end{itemize}
+This mechanism implicitly handles uncertainty by sampling transitions based on similarity to past experiences, avoiding explicit belief representation.
+
+\subsection{Mapping IB-MDP to the POMDP Framework}
+
+The components of IB-MDP can be mapped conceptually to the POMDP framework:
+
+\begin{itemize}
+    \item \textbf{Hidden States (\( \mathcal{S} \))}: Corresponds to the true, complete, underlying state of the system, denoted \( s_{\text{true}} \). In drug discovery, this is the full set of intrinsic properties of the compound, mostly unknown initially.
+    \item \textbf{Actions (\( \mathcal{A} \))}: These are directly equivalent – the choices available to the agent (e.g., performing an assay).
+    \item \textbf{Observations (\( \Omega \))}: In IB-MDP, an explicit observation set \( \Omega \) isn't defined. Instead, taking action \( a \) and simulating the transition via sampling \( D_i \) yields a state change \( \Delta s(a, D_i) \). The \textit{new information} revealed within \( \Delta s \) (e.g., the value of a newly measured feature) serves the role of the observation \( \omega \).
+    \item \textbf{Transition Function (\( P \))}: In many IB-MDP applications involving information gathering, the underlying true state \( s_{\text{true}} \) is static (\( P(s'_{\text{true}} \mid s_{\text{true}}, a) = \mathbb{I}[s'_{\text{true}} = s_{\text{true}}] \)). Actions only serve to reveal information. The IB-MDP transition function \( P(s'_{\text{observed}} \mid s_{\text{observed}}, a) \) models the change in the \textit{observed} state based on sampling, which reflects gaining information about the static \( s_{\text{true}} \).
+    \item \textbf{Belief State (\( b \))}: The POMDP belief \( b(s_{\text{true}}) \) is approximated in IB-MDP by an \textbf{implicit belief representation} consisting of the pair \( (s_{\text{observed}}, W(s_{\text{observed}})) \):
+        \begin{itemize}
+            \item \( s_{\text{observed}} \): The agent's current knowledge manifested as observed features.
+            \item \( W(s_{\text{observed}}) = \{w_i(s_{\text{observed}})\}_{i=1}^N \): The vector of similarity weights. This vector defines a distribution over the historical dataset \( \mathcal{D} \), implicitly encoding belief about \( s_{\text{true}} \) by highlighting which past examples are currently considered most relevant or likely.
+        \end{itemize}
+    \item \textbf{Belief Update}: The POMDP belief \( b \) is updated via Bayes' rule. In IB-MDP, the update occurs when action \( a \) yields new information, augmenting \( s_{\text{observed}} \) to \( s'_{\text{observed}} \). The agent then \textbf{recalculates the similarity weights} \( W(s'_{\text{observed}}) \). This recalculation acts as a \textbf{heuristic belief update}, adjusting the distribution over \( \mathcal{D} \) to reflect the new information (implicit observation \( \omega \)), thereby refining the implicit belief about \( s_{\text{true}} \).
+\end{itemize}
+
+\subsection{Conceptual Parallel: IB-MDP Update as an Approximate Belief Update}
+\label{subsec:conceptual_parallel}
+
+We can illustrate the conceptual parallel between the formal POMDP belief update and the IB-MDP weight recalculation.
+
+\subsubsection{POMDP Belief Update (Information Gathering)}
+For a static true state (\( s' = s \)), the update simplifies:
+\[
+b'(s_{\text{true}}) = \eta \cdot O(\omega \mid s_{\text{true}}, a) \cdot b(s_{\text{true}}),
+\]
+The posterior belief is proportional to the prior belief multiplied by the likelihood of observing \( \omega \) given the state \( s_{\text{true}} \).
+
+\subsubsection{IB-MDP Implicit Update Steps}
+The process within an MCTS simulation step or real-world step involves:
+\begin{enumerate}
+    \item \textbf{Implicit Prior}: The current weights \( W(s_{\text{observed}}) \) define a distribution over \( \mathcal{D} \), acting as a heuristic prior belief about which historical states resemble the true state.
+    \item \textbf{Implicit Observation \& Likelihood}: An action \( a \) is taken. A historical point \( D_i \) is sampled based on \( W(s_{\text{observed}}) \). The resulting state change \( \Delta s(a, D_i) \) reveals new information (the implicit observation \( \omega \)). The process inherently favors sampling \( D_i \) consistent with likely observations.
+    \item \textbf{Implicit Posterior}: The observed state is updated to \( s'_{\text{observed}} = s_{\text{observed}} \oplus \Delta s(a, D_i) \). The weights are recalculated as \( W(s'_{\text{observed}}) \). This new weight vector represents the updated implicit belief, giving higher weight to historical points that match the augmented \( s'_{\text{observed}} \) (i.e., are consistent with the observation \( \omega \)).
+\end{enumerate}
+
+
+\tc{
+
+
+\subsection{POMDP Bayesian Filtering: Canonical Formulation}
+\label{sec:pomdp-canonical}
+
+A POMDP is $(\mathcal{S},\mathcal{A},\Omega, P, O, \gamma)$ with hidden state $s\!\in\!\mathcal{S}$,
+action $a\!\in\!\mathcal{A}$, observation $\omega\!\in\!\Omega$, transition kernel $P(s'\!\mid s,a)$,
+and observation model $O(\omega\!\mid s',a)$. Let $b_t(s)$ denote the belief at time $t$ \emph{before}
+taking $a_t$. After executing $a_t$ and observing $\omega_t$, the standard Bayes filter is:
+
+\paragraph{(1) Prediction (time update).}
+\begin{equation}
+\label{eq:pomdp-belief-prediction}
+\hat b_{t+1}(s')
+\;=\;
+\sum_{s\in\mathcal{S}} P(s'\!\mid s,a_t)\; b_t(s)
+\quad
+\Big(\text{continuous } \mathcal{S}:\;
+\hat b_{t+1}(s')=\int_{\mathcal{S}} P(s'\!\mid s,a_t)\,b_t(s)\,ds\Big).
+\end{equation}
+
+\paragraph{(2) Update (measurement update).}
+\begin{equation}
+\label{eq:pomdp-belief-update}
+b_{t+1}(s')
+\;=\;
+\eta_{t+1}\; O(\omega_t\!\mid s',a_t)\;\hat b_{t+1}(s'),
+\qquad
+\eta_{t+1}^{-1}
+=
+\sum_{s'\in\mathcal{S}} O(\omega_t\!\mid s',a_t)\;\hat b_{t+1}(s'),
+\end{equation}
+with the sum replaced by an integral in the continuous case. The normalizer
+$\eta_{t+1}^{-1}$ is exactly the marginal likelihood (evidence)
+$\Pr(\omega_t\!\mid b_t,a_t)$.
+
+\paragraph{(3) Compact one–line form (prediction $\to$ update inlined).}
+\begin{equation}
+\label{eq:pomdp-belief-compact}
+b_{t+1}(s')
+\;=\;
+\frac{O(\omega_t\!\mid s',a_t)\;\sum_{s} P(s'\!\mid s,a_t)\,b_t(s)}
+{\sum_{\bar s'} O(\omega_t\!\mid \bar s',a_t)\;\sum_{s} P(\bar s'\!\mid s,a_t)\,b_t(s)}.
+\end{equation}
+
+\paragraph{(4) Derivation from Bayes’ rule (discrete case, explicit steps).}
+\begin{align*}
+b_{t+1}(s')
+&= \Pr(s'\!\mid \omega_t, a_t, b_t)
+= \frac{\Pr(\omega_t\!\mid s', a_t)\;\Pr(s'\!\mid a_t, b_t)}{\Pr(\omega_t\!\mid a_t, b_t)}\\
+&= \frac{O(\omega_t\!\mid s', a_t)\;\sum_{s} \Pr(s'\!\mid s,a_t)\,b_t(s)}
+{\sum_{\bar s'} O(\omega_t\!\mid \bar s', a_t)\;\sum_{s} \Pr(\bar s'\!\mid s,a_t)\,b_t(s)}
+\;\;=\;\text{\eqref{eq:pomdp-belief-compact}}.
+\end{align*}
+
+\paragraph{(5) Static-state (information-gathering) corollary.}
+If the true latent state does not change with actions, $P(s'\!\mid s,a_t)=\mathbb{I}[s'=s]$ and
+\eqref{eq:pomdp-belief-compact} reduces to
+\begin{equation}
+\label{eq:pomdp-static}
+b_{t+1}(s)
+\;=\;
+\frac{O(\omega_t\!\mid s,a_t)\, b_t(s)}{\sum_{\bar s} O(\omega_t\!\mid \bar s,a_t)\, b_t(\bar s)}
+\;\propto\;
+O(\omega_t\!\mid s,a_t)\, b_t(s),
+\end{equation}
+which is the form quoted elsewhere: posterior $\propto$ prior $×$ likelihood.
+
+\medskip
+\noindent\textit{Remark.}
+Equation \eqref{eq:pomdp-belief-update} is the discrete analogue of the continuous Bayes filter,
+with integrals replacing sums. Equation \eqref{eq:pomdp-static} is the special case used when actions
+only \emph{reveal information} about a fixed $s_{\text{true}}$.
+
+
+
+
+
+
+\subsection{Implicit Bayesian update and implicit transition (canonical derivation to Eq.~(9))}\label{app:e3}
+
+\paragraph{Notation.}
+At planning step $t$ the agent chooses an assay $a_t\in\mathcal{A}$ and observes the scalar outcome $y_{a_t}$ for the \emph{current candidate}. The observed information state is $s_t$, which can be viewed as the set $O_t=\{(a,y_a): a\ \text{has been run up to }t\}$. The historical case-base is $D=\{D_i\}_{i=1}^N$ with records $D_i=(x_i,\{y_{i,a}\}_{a\in\mathcal{A}})$, where $y_{i,a}$ is the recorded outcome of assay $a$ for historical case $i$. We maintain similarity weights $w_i(s_t)$ over the index $i$ and write $\pi_i^t\equiv P(Z=i\mid s_t)$ for the (implicit) posterior over a latent index $Z$ indicating which historical record best explains the current candidate. The target (goal) scalar used in the constraints of Eq.~(4) is denoted by $g$; for record $i$ the value is $g_i$, with bounds $[g_{\min},g_{\max}]$.
+
+\paragraph{Latent-index view.}
+Introduce the latent variable $Z\in\{1,\dots,N\}$ with prior $\pi_i^0\propto 1$. Conditioned on $Z=i$ and choosing assay $a_t$, the candidate’s observation $y_{a_t}$ is generated from a per-assay likelihood that compares the candidate to the historical value $y_{i,a_t}$.
+
+\paragraph{Observation model.}
+We adopt a Gaussian discrepancy model with assay-specific scale $\sigma_a>0$ and feature weight $\lambda_a>0$:
+\begin{equation}
+p\!\left(y_{a_t}\mid Z=i, a_t\right)\;\propto\;
+\exp\!\left(-\frac{1}{2}\,\frac{\lambda_{a_t}}{\sigma_{a_t}^2}\,\big(y_{a_t}-y_{i,a_t}\big)^2\right).
+\tag{E.1}
+\end{equation}
+A strict-consistency special case is $p(y_{a_t}\mid Z=i,a_t)\propto \mathbf{1}[\,y_{a_t}=y_{i,a_t}\,]$.
+
+\paragraph{Bayes update over the record index.}
+Given $y_{a_t}$, the posterior over $Z$ updates as
+\begin{equation}
+\pi_i^{t+1}\;\propto\; p\!\left(y_{a_t}\mid Z=i,a_t\right)\,\pi_i^{t},
+\qquad \sum_{i=1}^N \pi_i^{t+1}=1.
+\tag{E.2}
+\end{equation}
+
+\paragraph{From Bayes posteriors to similarity weights.}
+Define a variance-normalized additive distance between the current observed state $s_t$ and record $D_i$ over assays already run:
+\begin{equation}
+d(s_t,D_i)\;=\;\sum_{(a,y_a)\in O_t}\frac{\lambda_a}{\sigma_a^2}\,\big(y_a-y_{i,a}\big)^2.
+\tag{E.3}
+\end{equation}
+With a uniform prior and repeated application of \eqref{E.2}, we obtain
+\begin{equation}
+\pi_i^{t}\;\propto\;\exp\!\left(-\tfrac{1}{2}\,d(s_t,D_i)\right).
+\tag{E.4}
+\end{equation}
+The normalized similarity weights used by IB-MDP are a \emph{tempered posterior}
+\begin{equation}
+w_i(s_t)\;=\;\frac{\exp\!\big(-\lambda_w\,d(s_t,D_i)\big)}{\sum_{j=1}^N \exp\!\big(-\lambda_w\,d(s_t,D_j)\big)},
+\quad\text{so that}\;\;
+w_i(s_t)=\pi_i^{t}\ \text{when }\lambda_w=\tfrac{1}{2}.
+\tag{E.5}
+\end{equation}
+
+\paragraph{Incremental (one-step) recursion.}
+When $a_t$ is run and $y_{a_t}$ is observed, the distance decomposes as
+$$
+d(s_{t+1},D_i)\;=\;d(s_t,D_i)\;+\;\frac{\lambda_{a_t}}{\sigma_{a_t}^2}\,\big(y_{a_t}-y_{i,a_t}\big)^2,
+$$
+which yields the multiplicative Bayes update for the weights:
+\begin{equation}
+w_i(s_{t+1})
+\;\propto\; \exp\!\big(-\lambda_w\,d(s_t,D_i)\big)\;
+\exp\!\left(-\lambda_w\,\frac{\lambda_{a_t}}{\sigma_{a_t}^2}\,\big(y_{a_t}-y_{i,a_t}\big)^2\right)
+\;\propto\; w_i(s_t)\;\big[p(y_{a_t}\mid Z=i,a_t)\big]^{\beta},
+\quad \beta=2\lambda_w,
+\tag{E.6}
+\end{equation}
+followed by normalization, after which $w_i(s_{t+1})=\pi_i^{t+1}$.
+
+\paragraph{Implicit transition (posterior predictive) $\Rightarrow$ Eq.~(9).}
+Given the posterior $w(\cdot\mid s_t)$, the \emph{implicit} next-state distribution over information states is the posterior predictive mixture
+\begin{equation}
+P(s_{t+1}\mid s_t,a_t)
+\;=\;\sum_{i=1}^N w_i(s_t)\;\delta\!\big(s_{t+1}=s_t\oplus (a_t,\,y_{i,a_t})\big),
+\tag{E.7}
+\end{equation}
+which operationally corresponds to: sample $Z\sim w(\cdot\mid s_t)$, set $y_{a_t}\leftarrow y_{Z,a_t}$, update $s_{t+1}=s_t\cup\{(a_t,y_{a_t})\}$, then apply \eqref{E.6}.
+
+\paragraph{Posterior-predictive summaries used in Eq.~(4).}
+Let $g_i$ denote the goal metric for record $i$ (e.g., a PK/developability property). The posterior over $Z$ induces the likelihood of meeting the target bounds and a posterior variance proxy:
+\begin{align}
+\text{Goal likelihood}\quad
+L(s_t) \;&=\;\sum_{i=1}^N w_i(s_t)\,\mathbf{1}\!\left[g_i\in[g_{\min},g_{\max}]\right], \tag{E.8}\\
+\text{Uncertainty}\quad
+H(s_t) \;&=\;\sum_{i=1}^N w_i(s_t)\,\big(g_i-\bar{g}(s_t)\big)^2,
+\qquad
+\bar{g}(s_t)=\sum_{i=1}^N w_i(s_t)\,g_i. \tag{E.9}
+\end{align}
+Thus the feasibility constraints $L(s_t)\ge \tau$ and $H(s_T)\le \varepsilon$ in Eq.~(4) are posterior statements, and the planner trades off expected (discounted) cost against driving these summaries to their thresholds.
+
+\paragraph{(Optional) Batch assays.}
+For a batch $A_t\subset\mathcal{A}$ with observations $\mathbf{y}_{A_t}=\{y_a:a\in A_t\}$ and independence across assays,
+$$
+p(\mathbf{y}_{A_t}\mid Z=i,A_t)\;\propto\;\prod_{a\in A_t}\exp\!\left(-\tfrac{1}{2}\,\frac{\lambda_a}{\sigma_a^2}\,(y_a-y_{i,a})^2\right),
+$$
+and the plug-in sampler in \eqref{E.7} sets $\{y_a\}_{a\in A_t}\leftarrow\{y_{Z,a}\}_{a\in A_t}$.
+
+\paragraph{Takeaways.}
+(i) $w_i(s_t)$ are tempered Bayesian posteriors over historical records consistent with observed assays; (ii) the transition \eqref{E.7} is the posterior predictive over information states, yielding Eq.~(9) in the main text; (iii) the constraints in Eq.~(4) are computed from the same posterior using $g$-notation, ensuring a self-consistent pipeline.
+
+}
+
+
+
+
+
+While the POMDP update uses the mathematically grounded Bayes' rule, IB-MDP employs a computationally tractable heuristic: recalculating similarity weights based on the augmented observed state. This adjusts the focus on relevant historical data, effectively updating the agent's implicit belief.
+
+\subsection{Implications and Conclusion}
+
+Framing IB-MDP within the POMDP context yields several insights:
+\begin{itemize}
+    \item \textbf{Justification for Dynamics}: The changing transition probabilities observed \textit{within} MCTS simulations in IB-MDP are not arbitrary non-stationarity. They reflect the simulation of belief updating inherent in solving POMDPs – as information is gathered (state is augmented), the model used for subsequent predictions naturally changes.
+    \item \textbf{Suitability of MCTS}: MCTS is a viable algorithm because it effectively explores the consequences of actions on the (implicit) belief state and associated future rewards. Its ability to handle large state spaces makes it suitable for navigating complex belief representations, even approximate ones.
+    \item \textbf{Heuristic Nature}: IB-MDP provides a practical, data-driven approximation to solving a POMDP. Its effectiveness relies on the quality of the historical data \( \mathcal{D} \) and the appropriateness of the similarity metric \( d(\cdot, \cdot) \) in capturing relevant state information. Formal convergence guarantees depend on the properties of this approximation.
+    \item \textbf{Computational Efficiency}: By avoiding explicit belief state representation and Bayesian updates, IB-MDP offers a potentially more scalable approach for complex problems where POMDPs become intractable.
+\end{itemize}
+
+In conclusion, interpreting IB-MDP as an approximate POMDP framework provides strong conceptual grounding. It clarifies the role of state augmentation and weight recalculation as a form of implicit belief updating, justifying the methodology and the application of MCTS for planning under uncertainty.
+
+\subsubsection{POMDP to IB-MDP Mapping Summary}
+
+The following table summarizes the conceptual mapping between POMDP components and their IB-MDP equivalents discussed in this appendix:
+
+\begin{table}[h]
+\centering
+\caption{Conceptual Mapping of POMDP Components to IB-MDP Equivalents}
+\scriptsize
+\begin{tabular}{p{3.5cm}p{5.5cm}p{4cm}}
+\toprule
+POMDP Component         & IB-MDP Conceptual Equivalent                     & Notes                                      \\
+\midrule
+State ($\mathcal{S}$)       & True underlying system state ($s_{\text{true}}$)       & Mostly unknown                             \\
+Belief ($b(s)$)       & Implicit: ($s_{\text{observed}}, W(s_{\text{observed}})$) & Knowledge + historical data relevance      \\
+Action ($\mathcal{A}$)      & Assay choice / Experiment to perform               & Direct equivalence                         \\
+Observation ($\Omega$) & New info from assay ($\Delta s(a, D_i)$)         & e.g., new feature value                    \\
+Transition ($P(s'|s,a)$)& $P(s'_{\text{true}}|s_{\text{true}},a) = \mathbb{I}[s'_{\text{true}}=s_{\text{true}}]$ & If true state is static (info gathering)   \\
+Obs. Func. ($O(\omega|s',a)$) & Implicit in sampling based on $W(s)$ update   & Likelihood of $\Delta s$ given $s_{\text{true}}$ \\
+Belief Update           & Recalculation of $W(s'_{\text{observed}})$       & Heuristic Bayes update                     \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\newpage
+\section{Hyperparameter Selection Methodology}
+\label{appendix:hyperparameters}
+
+This section describes the methodology used to select hyperparameters for the IB-MDP algorithm in our experimental evaluation. The hyperparameter values were determined through a combination of literature-based initialization, empirical testing, and domain-specific considerations for the drug discovery application.
+
+\subsection{Similarity Bandwidth ($\lambda_w$)}
+We selected $\lambda_w = 1.0$ as the similarity bandwidth parameter for our experiments. This value was chosen based on initial empirical testing with our 220-compound dataset, which has a moderate density ratio ($|\mathcal{D}|/d = 220/6 \approx 37$). We conducted preliminary experiments with values ranging from 0.5 to 2.0 and found that $\lambda_w = 1.0$ provided a good balance between utilizing sufficient historical examples for reliable similarity estimates while maintaining appropriate locality in the similarity function. This value ensured that the similarity weights decayed appropriately with distance without over-localizing to very few historical points.
+
+\subsection{Feature Weights ($\lambda_k$)}
+We used equal feature weights ($\lambda_k = 1$ for all $k$) in our experiments. This choice was made because detailed measurement error variances for individual QSAR predictions and assay measurements were not available in our dataset. While domain expertise suggests that some features (e.g., certain QSAR predictions) might be more reliable than others, we opted for the unweighted approach to avoid introducing subjective bias into the similarity calculations. This equal weighting approach treats all features as equally informative for similarity assessment, which is appropriate when relative feature reliabilities are unknown.
+
+\subsection{Ensemble Size ($N_e$)}
+We selected $N_e = 50$ ensemble runs for our experiments. This choice was determined through preliminary testing with ensemble sizes ranging from 20 to 100. We found that $N_e = 50$ provided a good balance between decision robustness and computational cost for our application. With $N_e = 50$, the variance in action recommendations across ensemble members stabilized sufficiently to provide reliable MLASP construction, while keeping the total computational time to approximately 1 hour per compound on our hardware (Apple M1 Pro chip with 16GB memory). Smaller ensemble sizes ($N_e < 30$) showed higher variance in recommendations, while larger sizes ($N_e > 70$) provided diminishing improvements in decision consistency relative to the additional computational cost.
+
+
+\begin{figure}[!th]  
+    \centering  
+    \includegraphics[width=\linewidth]{figs/uncertainty_ensemble_action_set_belief_0.9_3.png} 
+    \caption{Example of 50 ensemble IB-MDP proposed actions in a histogram plot for a state with current uncertainty $\mathcal{H}(s) = 0.2$, under a problem constraint requiring likelihood $\tau = 0.9$. The majority-voted action demonstrates how ensemble methods produce robust action recommendations.}  
+    \label{fig:hist}  
+\end{figure}
+
+
+Figure \ref{fig:hist} illustrates the construction of the MLASP by showing a histogram of actions proposed across an ensemble of $N_e=50$ independent runs of the IB-MDP algorithm. For a state with current uncertainty $\mathcal{H}(s) = 0.2$ and under a likelihood constraint of $\tau = 0.9$, the height of each bar represents the frequency with which a particular action was chosen. The action with the highest frequency is selected for the MLASP at this uncertainty level.
+
+
+The histogram provides a clear visual of how often each action was selected, and the bar with the highest frequency corresponds to the optimal action under the given uncertainty. The key insight from this figure is how the ensemble method ensures more robust and stable decision-making by leveraging majority voting across multiple runs. It demonstrates that, even with variability across different runs, the MLASP method converges on a reliable decision, enhancing both predictive power and robustness in the decision-making process.
+
+
+\subsection{MCTS Parameters}
+We selected the following MCTS parameters based on literature recommendations and empirical testing:
+
+\textbf{Exploration Constant ($c = 5.0$):} This value was chosen based on standard MCTS literature recommendations and performed well in our experimental scenarios. We tested values in the range $c \in [2, 8]$ and found that $c = 5.0$ provided effective exploration-exploitation balance for our assay scheduling problem, allowing sufficient exploration of different action combinations while converging to reasonable policies within the allocated iteration budget.
+
+\textbf{Number of Iterations ($n_{\text{itr}} = 20,000$):} We determined this value through convergence analysis, monitoring the stability of action recommendations as iteration count increased. Testing with iteration counts from 10,000 to 30,000 showed that 20,000 iterations provided sufficient exploration for reliable policy convergence in our problem setting, with diminishing improvements beyond this point relative to computational cost.
+
+\textbf{Termination Threshold ($\epsilon = 10$):} This uncertainty threshold was selected based on the scale and practical significance of uncertainty measurements in our drug discovery application. Given that our uncertainty values typically ranged from 20-60 in the initial state, $\epsilon = 10$ represents a meaningful reduction that corresponds to sufficient confidence for decision-making while remaining achievable within reasonable experimental budgets.
+
+\subsection{Likelihood Threshold ($\tau$)}
+We selected two representative likelihood threshold values, $\tau = 0.6$ and $\tau = 0.9$, to test different levels of belief and understand the trade-off between decision confidence and experimental cost in our application. These two values represent contrasting approaches: $\tau = 0.6$ corresponds to a more exploratory strategy with lower confidence requirements, allowing the algorithm to recommend action sequences for a broader range of compounds, while $\tau = 0.9$ represents a more conservative approach requiring high confidence before proceeding. This two-level comparison allows us to demonstrate how the likelihood threshold affects both the compounds selected for further experimentation and the resulting experimental costs.
+
+Figure~\ref{fig:k1} compares MLASP paths under two different likelihood thresholds, e.g.\ $\tau=0.6$ (blue) and $\tau=0.9$ (red).  Here, $\tau$ is the minimum acceptable posterior probability that the state's target feature lies within the user‐defined bounds $[k_{\min},k_{\max}]$.  A higher $\tau$ forces the algorithm to keep running assays (incurring more cost) until that posterior exceeds the threshold, whereas a lower $\tau$ allows an earlier (cheaper) stop, at the expense of confidence.  By tuning $\tau$ you directly trade off total assay cost versus the probability of meeting your desired outcome.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figs/Money_prioritized_kpuu_0.766_N50_state_qsar_mrt_1.56_100_nM_Mouse_BCRP_qsar_0.87_1uM_PgP_qsar_0.513_taus_pareto.png}
+    \caption{Exemplary Monetary-prioritized MLASP for two $\tau$ thresholds for the data point with 50 ensembles, $\text{QSAR}_{\text{mrt}}$ value of 1.56, $\text{QSAR}_{\text{100nM\_BCRP}}$ of 0.87, and $\text{QSAR}_{\text{1uM\_PgP}}$ of 0.513. Different $\tau$ likelihood thresholds result in different MLASP leading to distinct decision paths. A general trend is that the higher likelihood threshold $\tau$ value, the lower left MLASP will be.}
+    \label{fig:k1}
+\end{figure}
+
+
+\subsection{Hyperparameter Selection Summary}
+The hyperparameter values used in our experiments ($\lambda_w = 1.0$, $\lambda_k = 1$ for all $k$, $N_e = 50$, $c = 5.0$, $n_{\text{itr}} = 20,000$, $\epsilon = 10$, $\tau \in \{0.6, 0.9\}$) were determined through a combination of literature-based initialization and empirical testing on our specific drug discovery dataset. While these values worked well for our application, the selection process highlighted the importance of balancing algorithmic performance with computational constraints. The relatively modest hyperparameter tuning effort (compared to extensive grid search) was justified by the computational cost of the full algorithm and the diminishing returns observed beyond the selected values.
+
+\newpage
+\section{Computational Complexity Analysis}
+\label{appendix:computational_complexity}
+
+Understanding the computational requirements of IB-MDP is crucial for practical deployment and scalability assessment across different problem scales and computational environments. The IB-MDP algorithm's computational complexity scales as $O(N_e \times n_{\text{itr}} \times |\mathcal{D}| \times d)$, where $N_e$ is the ensemble size, $n_{\text{itr}}$ is the number of MCTS iterations per run, $|\mathcal{D}|$ is the historical dataset size, and $d$ is the feature dimensionality. The similarity weight computation dominates the per-iteration cost at $O(|\mathcal{D}| \times d)$, as it requires calculating variance-normalized distances between the current state and all historical data points. This cost is incurred at each MCTS node expansion and state transition simulation.
+
+This complexity compares favorably to exact POMDP solvers, which typically exhibit exponential complexity in the belief space dimension ($O(|S|^{|A|^t})$ for horizon $t$) and become computationally intractable for problems of realistic size. Traditional value iteration approaches for experimental design problems scale as $O(|S| \times |A|^2)$ per iteration but require explicit state enumeration that becomes prohibitive in high-dimensional feature spaces. For our experimental setup with the 220-compound dataset ($|\mathcal{D}| = 220$) and $d = 6$ features, each individual ensemble run required approximately 72 seconds on average ($N_e = 50$ runs $\times$ 1 hour total $\div$ 50 runs). The theoretical complexity suggests favorable scalability properties for larger datasets.
+
+Several factors influence computational scalability. The algorithm scales approximately linearly with $|\mathcal{D}|$, and the theoretical complexity suggests good scalability potential for larger historical datasets, though systematic evaluation across varying dataset sizes would be valuable for future work. The linear scaling in feature dimension $d$ makes the approach theoretically suitable for high-dimensional experimental design problems, though empirical validation across varying dimensionalities would be valuable for future work. While larger ensemble sizes improve decision robustness, computational cost scales linearly. Based on ensemble learning theory, diminishing returns are expected beyond a certain ensemble size, though the optimal threshold would need to be determined empirically for specific applications.
+
+
+\newpage
+
+
+\section{Benchmark with Synthetic Data}
+\label{appendix:benchmark}
+
+This section presents the complete methodology for our systematic benchmark study designed to evaluate the effectiveness of similarity-based approaches, particularly the IB-MDP algorithm, in experimental design scenarios.
+
+\subsection{Overview and Objectives}
+
+To evaluate the effectiveness of similarity-based approaches (i.e., IB-MDP) in experimental design, we conducted a systematic benchmark study. The primary objectives of this benchmark are:
+
+\begin{itemize}
+    \item \textbf{Validation Framework}: Establish a controlled setting where optimal policies can be computed exactly, providing rigorous validation unavailable with real-world data alone.
+    \item \textbf{Comparative Assessment}: Compare similarity-based methods against theoretical baselines to assess approximation quality.
+    \item \textbf{Algorithm Performance}: Evaluate how well similarity-based methods can approximate theoretically optimal policies when exact uncertainty calculations are unavailable or computationally prohibitive in real experimental scenarios.
+\end{itemize}
+
+We generated a synthetic dataset with known uncertainty structures and feature relationships, serving as our testing ground for comparing different decision-making approaches. Using this dataset, we established a baseline policy through Value Iteration (VI) with exact theoretical calculations of uncertainty reduction. This baseline represents the optimal policy under perfect information about uncertainty dynamics. 
+
+We then benchmarked two similarity-based approaches against this theoretical baseline: (1) Similarity-based Value Iteration (VI-Sim), which maintains the VI framework but replaces exact uncertainty calculations with similarity-based estimations using nearest neighbors, and (2) IB-MDP, which combines similarity-based uncertainty estimation with Monte Carlo Tree Search to generate an ensemble of policies, providing both primary and alternative action recommendations.
+
+\subsection{Synthetic Data Generation Process}
+
+The synthetic dataset is designed to simulate a chemical compound measurement system with multiple features and a target variable. This controlled setting allows us to evaluate IB-MDP performance against theoretical baselines where optimal policies can be computed exactly, providing rigorous validation unavailable with real-world data alone. The generation process follows a structured approach to create realistic correlations between features and the target.
+
+\subsubsection{Feature Generation}
+For a system with $n$ features, each feature $x_i$ is generated from a truncated normal distribution:
+
+\begin{equation}
+\begin{aligned}
+    x_i &\sim \mathcal{TN}(\mu_i, \sigma_i, 0, 2\mu_i) \quad \text{for } i \in \{1,\ldots,n\} \\
+    \mu_i &= 50 \cdot \frac{i}{n} \\
+    \sigma_i &= 0.3\mu_i
+\end{aligned}
+\end{equation}
+where $\mathcal{TN}(\mu, \sigma^2, a, b)$ denotes a normal distribution with mean $\mu$ and variance $\sigma^2$, truncated to the interval $[a,b]$.
+Here, $\mu_i$ represents the mean of feature $i$, and $\sigma_i$ represents its standard deviation. The mean increases linearly with the feature index, while the standard deviation is set to 30% of the mean to maintain consistent relative variability across features. This ensures that:
+\begin{itemize}
+    \item Features have different scales but consistent relative variability
+    \item All feature values remain positive
+    \item The variance increases proportionally with the mean
+\end{itemize}
+
+\subsubsection{Target Variable Generation}
+The target variable $y$ is generated as a linear combination of the features with additive noise:
+
+\begin{equation}
+    y = \sum_{i=1}^{n} \beta_i x_i + \epsilon, \quad \epsilon \sim \mathcal{N}(0, \sigma_{\epsilon}^2)
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\boldsymbol{\beta} = [\beta_1, ..., \beta_n]$ are the target coefficients
+    \item $\beta_i$ decreases with $i$ to simulate varying feature importance
+    \item $\sigma_{\epsilon}^2$ represents measurement noise
+\end{itemize}
+
+In the data simulation, we setup the dataset consisting of 200 compounds, each characterized by six features and their corresponding target values:
+\begin{itemize}
+    \item $\boldsymbol{\beta} = [0.3, 0.25, 0.2, 0.15, 0.07, 0.03]$ are the default target coefficients
+    \item $\epsilon \sim \mathcal{TN}(0, 5, -10, 10)$ represents measurement noise
+\end{itemize}
+
+The measurement noise is modeled using a truncated normal distribution:
+\begin{equation}
+    \epsilon \sim \mathcal{TN}(\mu_{\epsilon}, \sigma_{\epsilon}, a, b)
+\end{equation}
+with parameters:
+\begin{equation}
+\begin{aligned}
+    \mu_{\epsilon} &= 0 \quad \text{(zero mean)} \\
+    \sigma_{\epsilon} &= 5 \quad \text{(standard deviation)} \\
+    a &= -10 \quad \text{(lower bound)} \\
+    b &= 10 \quad \text{(upper bound)}
+\end{aligned}
+\end{equation}
+The truncation ensures that the noise remains within reasonable bounds relative to the target values, while the zero mean preserves the expected value of the target variable.
+
+\subsection{Baseline Policy: Value Iteration with Exact Uncertainty Reduction}
+
+Value Iteration (VI) provides a systematic approach to find optimal policies in sequential decision-making problems. For our experimental design task, we implement VI with exact uncertainty calculations to establish a baseline policy.
+
+\subsubsection{Value Iteration Framework}
+The general form of value iteration updates the value function $V(s)$ for each state $s$ through iterative application of the Bellman equation:
+
+\begin{equation}
+    V_{t+1}(s) = \max_{a \in A} \left\{ R(s,a) + \gamma \sum_{s' \in S} P(s'|s,a)V_t(s') \right\}
+\end{equation}
+
+where $R(s,a)$ is the immediate reward, $\gamma$ is the discount factor, and $P(s'|s,a)$ is the transition probability.
+
+\subsubsection{Value Function for Experimental Design}
+In our experimental design context, we define:
+\begin{itemize}
+    \item State $s = \mathcal{M}$: the set of measured features
+    \item Action space $A(\mathcal{M}) = \mathcal{P}(\{1,\ldots,n\} \setminus \mathcal{M})$: the power set of unmeasured features
+    \item Action $a \in A(\mathcal{M})$: a subset of features to measure next
+    \item Reward $R(\mathcal{M},a) = \frac{\Delta\sigma^2_a}{c_a}$: uncertainty reduction per unit cost
+\end{itemize}
+
+Since our measurement process is deterministic (measuring a feature always yields its true value), the transition probability $P(s'|s,a)$ simplifies to:
+
+\begin{equation}
+    P(s'|s,a) = \begin{cases}
+        1 & \text{if } s' = s \cup a \\
+        0 & \text{otherwise}
+    \end{cases}
+\end{equation}
+
+This deterministic transition leads to our simplified value function:
+\begin{equation}
+    V(\mathcal{M}) = \max_{a \in A(\mathcal{M})} \left\{ \frac{\Delta\sigma^2_a}{c_a} + \gamma V(\mathcal{M} \cup a) \right\}
+\end{equation}
+
+\subsubsection{Theoretical Uncertainty Calculation}
+Given the linear relationship between features and target, we can calculate the exact uncertainty reduction for any sequence of measurements.
+
+\paragraph{Prior Uncertainty}
+The prior variance of the target variable, before any measurements, is:
+\begin{equation}
+    \sigma^2_{prior} = \sum_{i=1}^{n} \beta_i^2\sigma_i^2 + \sigma_{\epsilon}^2
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\beta_i$ are the known target coefficients $[0.3, 0.25, 0.2, 0.15, 0.07, 0.03]$
+    \item $\sigma_i$ is the standard deviation of feature $i$: $\sigma_i = 0.3\mu_i$
+    \item $\sigma_{\epsilon}$ is the noise standard deviation: $\sigma_{\epsilon} = 5$
+\end{itemize}
+
+\paragraph{Conditional Uncertainty}
+After measuring a subset of features $\mathcal{M}$, the conditional variance is:
+\begin{equation}
+    \sigma^2_{\text{conditional}} = \sum_{i \notin \mathcal{M}} \beta_i^2\sigma_i^2 + \sigma_{\epsilon}^2
+\end{equation}
+
+The uncertainty reduction from measuring feature set $a$ is:
+\begin{equation}
+    \Delta\sigma^2_a = \sum_{k \in a} \beta_k^2\sigma_k^2
+\end{equation}
+
+\subsubsection{Implementation Details}
+The value iteration algorithm is implemented with the following specifications:
+\begin{itemize}
+    \item Discount factor $\gamma = 0.95$
+    \item Convergence threshold $\epsilon = 10^{-6}$
+    \item Maximum iterations: 1000
+    \item Action space $A(\mathcal{M})$ includes all possible combinations of unmeasured features (full power set)
+    \item Feature costs increase with index:
+    \begin{equation}
+        c_k = \begin{cases}
+            1.0 & \text{for } k = 1 \\
+            1.2 & \text{for } k = 2 \\
+            1.5 & \text{for } k = 3 \\
+            1.8 & \text{for } k = 4 \\
+            2.0 & \text{for } k = 5 \\
+            2.2 & \text{for } k = 6 \\
+            10.0 & \text{for target measurement}
+        \end{cases}
+    \end{equation}
+\end{itemize}
+
+For any action $a \in A(\mathcal{M})$ that includes multiple features, the total cost is the sum of individual feature costs:
+\begin{equation}
+    c_a = \sum_{k \in a} c_k
+\end{equation}
+
+The resulting policy provides the optimal feature selection strategy when exact uncertainty dynamics are known, serving as our baseline for comparing similarity-based approaches.
+
+\subsection{Similarity-Based Policy Generation}
+
+To evaluate alternative approaches to the baseline Value Iteration policy with exact calculations, we investigate two similarity-based methods for generating experimental design policies. These methods are particularly relevant when exact uncertainty calculations are unavailable in real experimental scenarios.
+
+\subsubsection{Value Iteration with Similarity-Based Estimation}
+Our first approach maintains the Value Iteration framework while replacing exact uncertainty calculations with similarity-based estimations:
+
+\begin{equation}
+    V(\mathcal{M}) = \max_{a \in A(\mathcal{M})} \left\{ \frac{\Delta\hat{\sigma}^2_a}{c_a} + \gamma V(\mathcal{M} \cup a) \right\}
+\end{equation}
+
+where $\Delta\hat{\sigma}^2_a$ represents the estimated uncertainty reduction based on similarity metrics between experimental states.
+The estimated uncertainty reduction for action $a$ is then:
+\begin{equation}
+    \Delta\hat{\sigma}^2_a = \hat{\sigma}^2_{conditional}(\mathcal{M}) - \hat{\sigma}^2_{conditional}(\mathcal{M} \cup a)
+\end{equation}
+
+\subsubsection{Similarity-Based Uncertainty Estimation}
+The similarity-based approach estimates conditional variance using:
+\begin{equation}
+    \hat{\sigma}^2_{conditional}(\mathcal{M}) = \sum_{j=1}^N w_j(y_j - \bar{y}_w)^2
+\end{equation}
+where:
+\begin{itemize}
+    \item $w_j = \frac{\exp(-d(\mathbf{x}_j, \mathbf{x}))}{\sum_k \exp(-d(\mathbf{x}_k, \mathbf{x}))}$ are similarity weights
+    \item $d(\mathbf{x}_j, \mathbf{x})$ is a distance metric over measured features $\mathcal{M}$
+    \item $\bar{y}_w = \sum_{j=1}^N w_j y_j$ is the weighted mean
+    \item $N$ is the number of historical data points
+\end{itemize}
+
+\subsubsection{IB-MDP Policy Generation}
+Our second approach, IB-MDP, generates experimental policies using a combination of similarity-based uncertainty estimation and Monte Carlo Tree Search. The ensemble IB-MDP method:
+\begin{itemize}
+    \item Generates an ensemble of potential policies
+    \item Provides ranked action recommendations
+    \item Incorporates exploration-exploitation trade-offs
+    \item Adapts to varying experimental conditions
+\end{itemize}
+
+\subsection{Construction and Evolution of Similarity Weight Function $W(s, D)$}
+\label{appendix:similarity_weights_evolution}
+
+To provide clarity on the similarity metric used in IB-MDP, we present the precise mathematical definition of the similarity weights, along with a toy example that illustrates how the weights evolve during decision-making.
+
+\subsubsection{Similarity Weight Computation}
+
+The similarity weights $W(s, D) = \{w_1(s), \dots, w_N(s)\}$ represent the similarity between the current state $s$ and each historical data point $D_i$ in dataset $D = \{D_1, \dots, D_N\}$. Each $w_i(s)$ is computed via a variance-normalized exponential kernel:
+
+\begin{equation}
+w_i(s) = \exp\left(-\lambda_w \cdot d(s, D_i)\right),
+\label{eq:sim_weight}
+\end{equation}
+\begin{equation}
+d(s, D_i) = \sum_{k=1}^{n} \lambda_k \cdot \frac{(s_k - D_{i,k})^2}{\sigma_k^2},
+\label{eq:distance_metric}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\lambda_w$ is a global sensitivity parameter,
+    \item $\lambda_k$ is a feature-specific weight,
+    \item $\sigma_k^2$ is the empirical variance of the $k$-th feature,
+    \item $n$ is the feature dimension.
+\end{itemize}
+
+This structure ensures dimensionless comparison across features with different scales and enables domain knowledge incorporation through $\lambda_k$.
+
+\subsubsection{Similarity-Based State Transition}
+
+Given action $a$ at state $s$, the next state $s'$ is generated via:
+
+\begin{equation}
+s' = s \oplus \Delta s(a, D_{\text{sampled}}),
+\end{equation}
+
+where $D_{\text{sampled}}$ is sampled from $D$ proportionally to $w_i(s)$, and $\oplus$ denotes the state update by applying the observed effect $\Delta s$ from $D_{\text{sampled}}$.
+
+\subsubsection{Dynamic Evolution of $W(s)$}
+
+After each transition to a new state $s'$, the similarity weights are updated:
+
+\begin{equation}
+w_i(s') = \exp\left(-\lambda_w \cdot d(s', D_i)\right),
+\end{equation}
+
+and re-normalized so that $\sum_i w_i(s') = 1$. This allows the system to continuously shift attention to historical experiences most relevant to the new state.
+
+\subsubsection{Two-Step Toy Example}
+
+Consider 3 historical data points $D_1, D_2, D_3$ each with a single feature ($n=1$). Let:
+
+\begin{align*}
+D_1 &= [0.0], \\
+D_2 &= [1.0], \\
+D_3 &= [2.0], \quad \text{with } \sigma^2 = 1.
+\end{align*}
+
+Let the starting state be $s^{(0)} = [1.1]$ and use $\lambda_w = 1$, $\lambda_1 = 1$.
+
+\paragraph{Step 0: Initial Weights}
+\begin{align*}
+w_1(s^{(0)}) &= \exp(-1 \cdot (1.1 - 0)^2) = \exp(-1.21) \approx 0.297, \\
+w_2(s^{(0)}) &= \exp(-1 \cdot (1.1 - 1)^2) = \exp(-0.01) \approx 0.990, \\
+w_3(s^{(0)}) &= \exp(-1 \cdot (1.1 - 2)^2) = \exp(-0.81) \approx 0.445.
+\end{align*}
+
+After normalization:
+\begin{align*}
+Z &= 0.297 + 0.990 + 0.445 \approx 1.732, \\
+\Rightarrow \tilde{w}_1 &= 0.297 / 1.732 \approx 0.171, \\
+\tilde{w}_2 &= 0.990 / 1.732 \approx 0.571, \\
+\tilde{w}_3 &= 0.445 / 1.732 \approx 0.257.
+\end{align*}
+
+Suppose $D_2$ is sampled and the action $a$ moves $s$ by $+0.5$ (i.e., $\Delta s = 0.5$), so:
+$$
+s^{(1)} = 1.1 + 0.5 = 1.6.
+$$
+
+\paragraph{Step 1: Updated Weights at $s^{(1)} = 1.6$}
+\begin{align*}
+w_1(s^{(1)}) &= \exp(-1 \cdot (1.6 - 0)^2) = \exp(-2.56) \approx 0.077, \\
+w_2(s^{(1)}) &= \exp(-1 \cdot (1.6 - 1)^2) = \exp(-0.36) \approx 0.697, \\
+w_3(s^{(1)}) &= \exp(-1 \cdot (1.6 - 2)^2) = \exp(-0.16) \approx 0.852.
+\end{align*}
+
+Normalize:
+\begin{align*}
+Z' &= 0.077 + 0.697 + 0.852 \approx 1.626, \\
+\Rightarrow \tilde{w}_1 &= 0.077 / 1.626 \approx 0.047, \\
+\tilde{w}_2 &= 0.697 / 1.626 \approx 0.429, \\
+\tilde{w}_3 &= 0.852 / 1.626 \approx 0.524.
+\end{align*}
+
+This demonstrates how the similarity distribution shifts as the state evolves — in this case, away from $D_1$ toward $D_3$.
+
+\subsubsection{Robustness in High-Dimensional Settings}
+
+We mitigate the curse of dimensionality through:
+\begin{itemize}
+    \item Variance normalization, which scales features by empirical variability,
+    \item Feature-specific weights $\lambda_k$ for domain-prior tuning,
+    \item Ensemble policy aggregation, which averages over multiple similarity perspectives.
+\end{itemize}
+
+These components help maintain metric reliability and decision robustness in high-dimensional assay planning problems.
+
+\subsection{Test Methodology and Metrics}
+
+This subsection details the experimental protocol and evaluation metrics used to assess the performance of different policy generation approaches.
+
+\subsubsection{Experimental Protocol}
+For each iteration of our benchmark study, we follow these steps:
+
+\textbf{1. Data Generation}
+\begin{itemize}
+    \item Generate 200 compounds using our synthetic data model (Section A.2)
+    \item Features follow truncated normal distributions with known parameters
+    \item Target variable calculated using fixed coefficients with controlled noise
+\end{itemize}
+
+\textbf{2. Policy Generation}
+\begin{itemize}
+    \item \textbf{VI Theoretical (VI Theo)}: Baseline policy using exact uncertainty calculations and known coefficients
+    \item \textbf{VI Similarity (VI Sim)}: Policy using similarity-based uncertainty estimation without knowledge of coefficients
+    \item \textbf{Implicit Bayesian MDP (IB-MDP)}: Policy using ensemble-based approach with Monte Carlo Tree Search algorithm
+\end{itemize}
+
+\textbf{3. Feature Recommendations}
+\begin{itemize}
+    \item VI Theo generates a single optimal feature recommendation
+    \item VI Sim generates a single feature recommendation based on similarity metrics
+    \item IB-MDP generates primary (Top1) and alternative (Top2) feature recommendations
+\end{itemize}
+
+\subsubsection{Evaluation Metrics}
+We evaluate algorithmic performance using three alignment metrics:
+\begin{itemize}
+    \item \textbf{T1 Match}: Binary indicator (1/0) if IB-MDP's primary recommendation contains the theoretical optimal feature
+    \item \textbf{T2 Match}: Binary indicator (1/0) if IB-MDP's alternative recommendation contains the theoretical optimal feature
+    \item \textbf{Sim Match}: Binary indicator (1/0) if VI Similarity's recommendation matches the theoretical choice
+\end{itemize}
+
+These metrics allow us to assess how well similarity-based methods approximate the theoretically optimal policy across multiple independent runs.
+
+\subsection{Convergence Analysis of Similarity-Based Value Iteration}
+
+\subsubsection{Theorem}
+For the synthetic data model with independent features, as the number of historical samples $N \to \infty$, the similarity-based variance estimate converges in probability to the theoretical variance:
+
+\begin{equation}
+    \hat{\text{Var}}(y|\mathbf{x}_{\mathcal{M}}) = \hat{\sigma}^2_{\text{conditional}}(\mathcal{M}) \xrightarrow{p} \sum_{i \in \mathcal{U}} \beta_i^2\sigma_i^2 + \sigma_{\epsilon}^2
+\end{equation}
+
+\subsubsection{Proof}
+
+1) For a fixed query point $\mathbf{x}$, the similarity weights $w_j$ form a probability distribution:
+\begin{equation}
+\begin{aligned}
+    w_j &= \frac{\exp(-d(\mathbf{x}_j, \mathbf{x}))}{\sum_{k=1}^N \exp(-d(\mathbf{x}_k, \mathbf{x}))} \\
+    \sum_{j=1}^N w_j &= 1, \quad w_j \geq 0 \quad \forall j
+\end{aligned}
+\end{equation}
+where $d(\mathbf{x}_j, \mathbf{x})$ is the distance metric over measured features.
+
+2) Due to the independence of features in our model:
+\begin{equation}
+    P(x_i|\mathbf{x}_{\mathcal{M}}) = P(x_i) \quad \forall i \in \mathcal{U}
+\end{equation}
+where $x_i \sim \mathcal{TN}(\mu_i, \sigma_i^2, 0, 2\mu_i)$ for unmeasured features.
+
+3) The weighted variance estimator can be decomposed:
+\begin{equation}
+\begin{aligned}
+    \hat{\text{Var}}(y|\mathbf{x}_{\mathcal{M}}) &= \sum_{j=1}^N w_j(y_j - \bar{y}_w)^2 \\
+    &= \sum_{j=1}^N w_j(\sum_{i \in \mathcal{U}} \beta_i x_{ji} + \epsilon_j - (\sum_{i \in \mathcal{U}} \beta_i \bar{x}_i + \bar{\epsilon}))^2
+\end{aligned}
+\end{equation}
+where $\bar{x}_i = \sum_{j=1}^N w_j x_{ji}$ and $\bar{\epsilon} = \sum_{j=1}^N w_j \epsilon_j$.
+
+4) By the strong law of large numbers, as $N \to \infty$:
+\begin{equation}
+\begin{aligned}
+    \bar{x}_i &\xrightarrow{a.s.} \mathbb{E}[x_i] = \mu_i \quad \forall i \in \mathcal{U} \\
+    \bar{\epsilon} &\xrightarrow{a.s.} \mathbb{E}[\epsilon] = 0
+\end{aligned}
+\end{equation}
+
+5) Therefore, by the continuous mapping theorem:
+\begin{equation}
+\begin{aligned}
+    \hat{\text{Var}}(y|\mathbf{x}_{\mathcal{M}}) &\xrightarrow{p} \mathbb{E}[(y - \mathbb{E}[y|\mathbf{x}_{\mathcal{M}}])^2|\mathbf{x}_{\mathcal{M}}] \\
+    &= \text{Var}(\sum_{i \in \mathcal{U}} \beta_i x_i + \epsilon|\mathbf{x}_{\mathcal{M}}) \\
+    &= \sum_{i \in \mathcal{U}} \text{Var}(\beta_i x_i|\mathbf{x}_{\mathcal{M}}) + \text{Var}(\epsilon|\mathbf{x}_{\mathcal{M}}) \\
+    &= \sum_{i \in \mathcal{U}} \beta_i^2\sigma_i^2 + \sigma_{\epsilon}^2
+\end{aligned}
+\end{equation}
+
+The final equality follows from:
+\begin{itemize}
+    \item Independence of features: $\text{Var}(x_i|\mathbf{x}_{\mathcal{M}}) = \text{Var}(x_i) = \sigma_i^2$
+    \item Independence of noise: $\text{Var}(\epsilon|\mathbf{x}_{\mathcal{M}}) = \sigma_{\epsilon}^2$
+    \item No covariance terms due to independence
+\end{itemize}
+
+The convergence result has significant implications for linear relationships, where the similarity-based approach provides consistent estimates of uncertainty reduction. Under the assumptions of linear relationships and independent features, this method yields consistent estimates while remaining unbiased, although it may exhibit higher variance in finite samples. However, it is important to note that the approach is limited to linear relationships and may not accurately capture non-linear relationships or interactions. The approach's convergence rate is influenced by various factors, including the dimension of the measured feature space, the density of available data points, and the choice of similarity metric and bandwidth parameters. While both the similarity-based approach and theoretical calculations yield equivalent results in the limit for linear models, they differ in practical application. Theoretical calculations provide exact results for synthetic models with known linear structure, making them computationally efficient. The similarity-based approach, while still restricted to linear relationships, has the advantage of not requiring explicit knowledge of the coefficients and scales computationally with data size. However, for real-world scenarios with potential non-linear relationships, both methods may be inadequate, and more sophisticated uncertainty estimation techniques should be considered.
+
+
+\subsection{Benchmark Test Results}
+
+This section presents the results of our comprehensive benchmark study comparing three approaches for experimental design policy generation: VI Theoretical (baseline), VI Similarity, and IB-MDP. The evaluation was conducted over 100 independent iterations using the synthetic dataset and methodology described in Section A.
+
+\subsection{Experimental Results Table}
+
+\begingroup
+\small
+\setlength\LTcapwidth{\textwidth}
+\begin{longtable}{rrlcrlcc}
+  \caption{Comparison of VI Theoretical vs IB-MDP and VI Similarity Approaches. Feature indices (e.g., 3, 4, 5, 6) correspond to the synthetic features $x_3, x_4, x_5, x_6$ as generated by the process in Section A.2. Evaluation metrics are defined in Section A.6.}
+  \label{tab:results}\\
+  \toprule
+  Iter & VI Theo & IB-MDP Top1 Features & T1 Match 
+       & IB-MDP Top2 Features & T2 Match 
+       & VI Sim & Sim Match \\
+  \midrule
+\endfirsthead
+  \caption[]{\textit{(continued)}}\\
+  \toprule
+  Iter & VI Theo & IB-MDP Top1 Features & T1 Match 
+       & IB-MDP Top2 Features & T2 Match 
+       & VI Sim & Sim Match \\
+  \midrule
+\endhead
+  \midrule
+  \multicolumn{8}{r}{\textit{Continued on next page}}\\
+\endfoot
+  \bottomrule
+\endlastfoot
+1 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+2 & 5 & \{3, 4\} & 0 & \{3, 5, 6\} & 1 & 3 & 0 \\
+3 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 5 & 0 \\
+4 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+5 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+6 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+7 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+8 & 5 & \{3, 4\} & 0 & \{3, 5, 6\} & 1 & 3 & 0 \\
+9 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+10 & 4 & \{3, 4\} & 1 & \{3, 5, 6\} & 0 & 6 & 0 \\
+11 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+12 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+13 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+14 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+15 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+16 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+17 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+18 & 4 & \{3, 4\} & 1 & \{3, 5, 6\} & 0 & 3 & 0 \\
+19 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+20 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+21 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+22 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+23 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+24 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+25 & 5 & \{3, 4\} & 0 & \{3, 6\} & 0 & 5 & 1 \\
+26 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+27 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+28 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+29 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+30 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+31 & 5 & \{3, 4\} & 0 & \{3, 5, 6\} & 1 & 3 & 0 \\
+32 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+33 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+34 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+35 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+36 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+37 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+38 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+39 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+40 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+41 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+42 & 4 & \{3, 4, 5\} & 1 & \{3, 4, 5\} & 1 & 6 & 0 \\
+43 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+44 & 5 & \{3, 4\} & 0 & \{3, 5, 6\} & 1 & 3 & 0 \\
+45 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+46 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+47 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+48 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+49 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+50 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+51 & 4 & \{3, 4\} & 1 & \{3, 5, 6\} & 0 & 4 & 1 \\
+52 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+53 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+54 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+55 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+56 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+57 & 4 & \{3, 4\} & 1 & \{3, 4, 5\} & 1 & 3 & 0 \\
+58 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+59 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+60 & 3 & \{3, 4\} & 1 & \{3, 4, 5\} & 1 & 3 & 1 \\
+61 & 3 & \{3, 4\} & 1 & \{3, 5, 6\} & 1 & 3 & 1 \\
+62 & 6 & \{3, 4\} & 0 & \{3, 5\} & 0 & 3 & 0 \\
+63 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+64 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 3 & 0 \\
+65 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+66 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+67 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+68 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+69 & 6 & \{3, 4\} & 0 & \{3, 5\} & 0 & 6 & 1 \\
+70 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+71 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+72 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+73 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+74 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+75 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+76 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+77 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+78 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+79 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+80 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+81 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+82 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+83 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+84 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+85 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+86 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+87 & 4 & \{3, 4\} & 1 & \{3, 5, 6\} & 0 & 3 & 0 \\
+88 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+89 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+90 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+91 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+92 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+93 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+94 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+95 & 4 & \{3, 4\} & 1 & \{3, 5, 6\} & 0 & 3 & 0 \\
+96 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 5 & 1 \\
+97 & 5 & \{3, 4\} & 0 & \{3, 5\} & 1 & 3 & 0 \\
+98 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 4 & 1 \\
+99 & 3 & \{3, 4\} & 1 & \{3, 5\} & 1 & 3 & 1 \\
+100 & 4 & \{3, 4\} & 1 & \{3, 5\} & 0 & 6 & 0 \\
+\end{longtable}
+\endgroup
+
+
+\subsection{Performance Analysis}
+
+\begin{table}[ht]
+\centering
+\caption{Policy Alignment with Theoretical Baseline}
+\label{tab:policy_alignment}
+\begin{tabular}{lcc}
+\toprule
+Method & Matches & Match Rate (\%) \\
+\midrule
+IB-MDP Top 1 & 47 & 47.0 \\
+IB-MDP Top 2 & 66 & 66.0 \\
+VI Similarity & 36 & 36.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The benchmark results, summarized in Table \ref{tab:policy_alignment}, reveal systematic differences between deterministic VI-based policies and ensemble-based IB-MDP policies. Over 100 iterations, IB-MDP's primary recommendations achieve 47\% alignment with the theoretical optimum, increasing to 66\% when considering its top two recommendations. In contrast, the deterministic VI Similarity approach achieves 36\% alignment.
+
+\subsection{Policy Generation Differences}
+Value Iteration approaches, both theoretical and similarity-based, produce deterministic policies through the optimization of $\pi^*(s) = \arg\max_a \{ R(s,a) + \gamma V(s') \}$, selecting a single optimal action for each state. In contrast, IB-MDP employs an ensemble of Monte Carlo Tree Search runs with different random seeds to explore the policy space more thoroughly. This ensemble approach generates multiple independent policies, aggregates their recommendations, and ranks feature sets based on their selection frequency across the ensemble.
+
+\subsection{Ensemble Method Advantages}
+The superior coverage of IB-MDP can be attributed to this fundamental difference in policy generation. While VI methods converge to a single deterministic policy, potentially missing equally valuable alternatives, IB-MDP's ensemble approach allows it to identify multiple high-value feature combinations through independent policy searches. This is particularly valuable in experimental design, where multiple feature combinations might yield similar information gains. The results suggest that ensemble-based policy generation provides more robust recommendations by identifying these equivalent policies, while deterministic approaches may arbitrarily select among equally valuable options.
+
+
+\section{Benchmark with Public Dataset}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{ICLR26/ensemble_Pareto_front_0.9.png}
+    \caption{ADME dataset testing with $\tau = 0.9$, 30 ensembles}
+    \label{fig:k1}
+\end{figure}
+
+
+
+
+\section{Hyperparameter Selection Methodology}
+\label{appendix:hyperparameters}
+
+This section describes the methodology used to select hyperparameters for the IB-MDP algorithm in our experimental evaluation. The hyperparameter values were determined through a combination of literature-based initialization, empirical testing, and domain-specific considerations for the drug discovery application.
+
+\subsection{Similarity Bandwidth ($\lambda_w$)}
+We selected $\lambda_w = 1.0$ as the similarity bandwidth parameter for our experiments. This value was chosen based on initial empirical testing with our 220-compound dataset, which has a moderate density ratio ($|\mathcal{D}|/d = 220/6 \approx 37$). We conducted preliminary experiments with values ranging from 0.5 to 2.0 and found that $\lambda_w = 1.0$ provided a good balance between utilizing sufficient historical examples for reliable similarity estimates while maintaining appropriate locality in the similarity function. This value ensured that the similarity weights decayed appropriately with distance without over-localizing to very few historical points.
+
+\subsection{Feature Weights ($\lambda_k$)}
+We used equal feature weights ($\lambda_k = 1$ for all $k$) in our experiments. This choice was made because detailed measurement error variances for individual QSAR predictions and assay measurements were not available in our dataset. While domain expertise suggests that some features (e.g., certain QSAR predictions) might be more reliable than others, we opted for the unweighted approach to avoid introducing subjective bias into the similarity calculations. This equal weighting approach treats all features as equally informative for similarity assessment, which is appropriate when relative feature reliabilities are unknown.
+
+\subsection{Ensemble Size ($N_e$)}
+We selected $N_e = 50$ ensemble runs for our experiments. This choice was determined through preliminary testing with ensemble sizes ranging from 20 to 100. We found that $N_e = 50$ provided a good balance between decision robustness and computational cost for our application. With $N_e = 50$, the variance in action recommendations across ensemble members stabilized sufficiently to provide reliable MLASP construction, while keeping the total computational time to approximately 1 hour per compound on our hardware (Apple M1 Pro chip with 16GB memory). Smaller ensemble sizes ($N_e < 30$) showed higher variance in recommendations, while larger sizes ($N_e > 70$) provided diminishing improvements in decision consistency relative to the additional computational cost.
+
+\subsection{MCTS Parameters}
+We selected the following MCTS parameters based on literature recommendations and empirical testing:
+
+\textbf{Exploration Constant ($c = 5.0$):} This value was chosen based on standard MCTS literature recommendations and performed well in our experimental scenarios. We tested values in the range $c \in [2, 8]$ and found that $c = 5.0$ provided effective exploration-exploitation balance for our assay scheduling problem, allowing sufficient exploration of different action combinations while converging to reasonable policies within the allocated iteration budget.
+
+\textbf{Number of Iterations ($n_{\text{itr}} = 20,000$):} We determined this value through convergence analysis, monitoring the stability of action recommendations as iteration count increased. Testing with iteration counts from 10,000 to 30,000 showed that 20,000 iterations provided sufficient exploration for reliable policy convergence in our problem setting, with diminishing improvements beyond this point relative to computational cost.
+
+\textbf{Termination Threshold ($\epsilon = 10$):} This uncertainty threshold was selected based on the scale and practical significance of uncertainty measurements in our drug discovery application. Given that our uncertainty values typically ranged from 20-60 in the initial state, $\epsilon = 10$ represents a meaningful reduction that corresponds to sufficient confidence for decision-making while remaining achievable within reasonable experimental budgets.
+
+\subsection{Likelihood Threshold ($\tau$)}
+We selected two representative likelihood threshold values, $\tau = 0.6$ and $\tau = 0.9$, to test different levels of belief and understand the trade-off between decision confidence and experimental cost in our application. These two values represent contrasting approaches: $\tau = 0.6$ corresponds to a more exploratory strategy with lower confidence requirements, allowing the algorithm to recommend action sequences for a broader range of compounds, while $\tau = 0.9$ represents a more conservative approach requiring high confidence before proceeding. This two-level comparison allows us to demonstrate how the likelihood threshold affects both the compounds selected for further experimentation and the resulting experimental costs.
+
+\subsection{Hyperparameter Selection Summary}
+The hyperparameter values used in our experiments ($\lambda_w = 1.0$, $\lambda_k = 1$ for all $k$, $N_e = 50$, $c = 5.0$, $n_{\text{itr}} = 20,000$, $\epsilon = 10$, $\tau \in \{0.6, 0.9\}$) were determined through a combination of literature-based initialization and empirical testing on our specific drug discovery dataset. While these values worked well for our application, the selection process highlighted the importance of balancing algorithmic performance with computational constraints. The relatively modest hyperparameter tuning effort (compared to extensive grid search) was justified by the computational cost of the full algorithm and the diminishing returns observed beyond the selected values.
+
+\section{Computational Complexity Analysis}
+\label{appendix:computational_complexity}
+
+Understanding the computational requirements of IB-MDP is crucial for practical deployment and scalability assessment across different problem scales and computational environments. The IB-MDP algorithm's computational complexity scales as $O(N_e \times n_{\text{itr}} \times |\mathcal{D}| \times d)$, where $N_e$ is the ensemble size, $n_{\text{itr}}$ is the number of MCTS iterations per run, $|\mathcal{D}|$ is the historical dataset size, and $d$ is the feature dimensionality. The similarity weight computation dominates the per-iteration cost at $O(|\mathcal{D}| \times d)$, as it requires calculating variance-normalized distances between the current state and all historical data points. This cost is incurred at each MCTS node expansion and state transition simulation.
+
+This complexity compares favorably to exact POMDP solvers, which typically exhibit exponential complexity in the belief space dimension ($O(|S|^{|A|^t})$ for horizon $t$) and become computationally intractable for problems of realistic size. Traditional value iteration approaches for experimental design problems scale as $O(|S| \times |A|^2)$ per iteration but require explicit state enumeration that becomes prohibitive in high-dimensional feature spaces. For our experimental setup with the 220-compound dataset ($|\mathcal{D}| = 220$) and $d = 6$ features, each individual ensemble run required approximately 72 seconds on average ($N_e = 50$ runs $\times$ 1 hour total $\div$ 50 runs). The theoretical complexity suggests favorable scalability properties for larger datasets.
+
+\section{Use of LLM}
+\label{appendix:llm_use}
+
+\textcolor{red}{ The use of LLMs is allowed as a general-purpose assist tool. However, new this year, if LLMs played a significant role in research ideation and/or writing to the extent that they could be regarded as a contributor, then authors should describe the precise role of the LLM in a separate section on LLM usage. This section can appear in the appendix, and will not be considered as part of the page limit. Not disclosing significant LLM usage can lead to desk rejection of the paper.Irrespective of the ways that LLMs were used in a given submission, authors should understand that they take full responsibility for the contents written under their name, including content generated by LLMs that could be construed as plagiarism or scientific misconduct (e.g., fabrication of facts).  LLMs are not eligible for authorship.}
+
+
+
+
+
+%%-- globol notation
+
+\tc{\paragraph{Globel notation table}}
+\begin{table}[t]
+\centering
+\caption{Global notation used in the main text (compound-level view; includes $M_t$, $U_t$, and $\rho$).}
+\label{tab:global-notation}
+\begin{tabularx}{\textwidth}{L{0.28\textwidth}Y}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Sets \& indices}}\\
+\cmidrule(lr){1-2}
+$X=\{x_i\}_{i=1}^N$ & Historical compounds (“cases”); $|X|=N$.\\
+$A=\{a_1,\dots,a_M\}$ & Available assays/actions; $|A|=M$.\\
+$i,j,k,t$ & Case, assay, feature, and decision-step indices.\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Data (compound level)}}\\
+\cmidrule(lr){1-2}
+$Y_i=\{(a_j,y_{i,j})\}_{j\in A}$ & Observed assay outcomes for case $i$ (ragged panel allowed).\\
+$D_i=(x_i,Y_i,g_i)$ & Case $i$ used for similarity/sampling; $g_i$ is the downstream goal/target (e.g., developability proxy).\\
+$f_j(x)$ & QSAR predictor for assay $a_j$ (when applicable).\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Candidate \& state}}\\
+\cmidrule(lr){1-2}
+$x^\star$ & Candidate compound to plan for (also $x_{N+1}$; not in $D$).\\
+$M_t\subseteq A,\; U_t=A\setminus M_t$ & Measured and unmeasured assays at step $t$ ($M_1=\varnothing$).\\
+$s_t=(x^\star,M_t)$ & Decision state at step $t$ (measured values used implicitly via $s_t$).\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Similarity \& weights (no assay kernel)}}\\
+\cmidrule(lr){1-2}
+$d(s,D_i)$ & Variance–normalized, feature–weighted distance:
+$\displaystyle d(s,D_i)=\sum_{k} \lambda_k \frac{\big(\phi_k(s)-\phi_k(D_i)\big)^2}{\sigma_k^2}$.\\
+$\lambda_w>0,\; \{\lambda_k\}$ & Similarity bandwidth (temperature) and optional per–feature weights.\\
+$w_i(s_t)$ & Case weight (latent-index posterior):
+$\displaystyle
+w_i(s_t)=\frac{\exp\{-\lambda_w\, d(s_t,D_i)\}}{\sum_{j=1}^N \exp\{-\lambda_w\, d(s_t,D_j)\}}$.\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Goal summaries \& diagnostics}}\\
+\cmidrule(lr){1-2}
+$\bar g_w(s_t)$ & Weighted mean of targets: $\displaystyle \bar g_w(s_t)=\sum_i w_i(s_t)\,g_i$.\\
+$H(s_t)$ & Uncertainty (weighted variance): $\displaystyle H(s_t)=\sum_i w_i(s_t)\,\big(g_i-\bar g_w(s_t)\big)^2$.\\
+$[g_{\min},g_{\max}]$ & Acceptable goal interval.\\
+$L(s_t)$ & Goal likelihood: $\displaystyle L(s_t)=\sum_i w_i(s_t)\,\mathbf{1}[\,g_{\min}\le g_i \le g_{\max}\,]$.\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Control, costs, thresholds}}\\
+\cmidrule(lr){1-2}
+$A\cup\{\texttt{eox}\}$ & Action set including stop action \texttt{eox}.\\
+$c(a)\in\mathbb{R}^q_{\ge 0},\ \rho\in\mathbb{R}^q_{\ge 0}$ & Resource-cost vector and trade-off weights (time, money, material, \dots).\\
+$R(s,a)$ & Step cost: $R(s,a)=c(a)\cdot\rho$ for $a\in A$;\quad $R(s,\texttt{eox})=0$.\\
+$\epsilon>0,\ \tau\in(0,1)$ & Terminal uncertainty and per-step feasibility thresholds for $H(s)$ and $L(s)$.\\
+
+\addlinespace[4pt]
+\multicolumn{2}{l}{\textbf{Planning}}\\
+\cmidrule(lr){1-2}
+$\pi,\ \pi^\star$ & Policy mapping states to actions; $\pi^\star$ is optimal for the constrained objective.\\
+MCTS-DPW,\ $N_e$,\ MLASP & Tree search with double progressive widening; ensemble size $N_e$; MLASP = majority-vote “Maximum-Likelihood Action-Sets Path”.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+
+\end{document}

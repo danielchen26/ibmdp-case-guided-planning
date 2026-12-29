@@ -1,0 +1,73 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer VLcM (Submission 8343)}}
+\author{Authors}
+\date{}
+
+\begin{document}
+
+
+We thank the reviewer for their constructive feedback and for recognizing the pharmaceutical relevance of sequential experimental design without simulators. We also appreciate the validation of our theoretical analysis regarding the POMDP/Bayesian equivalence.
+
+\tc{We apologize for the presentation issues, specifically the overlapping table captions and figure clarity. We have corrected the LaTeX float parameters and figure labels in the revision.}
+
+Below, we address each of your specific points regarding weaknesses and questions.
+
+\textbf{Weakness 1: Dependence on historical data quality and inability to discover strategies not present in history.}
+
+\textbf{Response:} \tc{We agree with the reviewer that this is a fundamental characteristic of the approach. We have acknowledged this in the \textbf{Limitations (Section 8)} of the manuscript.}
+\tc{However, we clarify that while the \textit{outcomes} are constrained by history, the \textit{strategies} (sequences) are not. The historical data contains only static outcome vectors, not dynamic planning traces. IBMDP constructs novel sequential strategies by computing the optimal path through the belief space.}
+Furthermore, when the historical data contains gaps or biases (i.e., no similar analogs), the model does not hallucinate a strategy. Instead, the similarity weights (Eq.~4) become nearly uniform, leading to high posterior uncertainty. \tc{As detailed in our response to Question 4 below, this high-entropy belief state means that proxy assays yield minimal Information Gain. Consequently, the planner recognizes it lacks the knowledge to use optimized shortcuts and defaults to definitive testing or stopping, ensuring safety.}
+
+\textbf{Weakness 2: Lack of simple computational baselines (e.g., greedy) to isolate the benefit of multi-step planning.}
+
+\textbf{Response:} The reviewer raises a fair point regarding the attribution of performance.
+\tc{First, the ``Rule-Based Heuristic'' in the Real-World study represents the standard \textit{greedy} approach used by medicinal chemists: evaluating compounds based on immediate thresholds without forward planning.}
+\tc{Second, to address the need for a computational comparison, we point to the **Synthetic Benchmark (Section 5.2)**. In this controlled setting, we compared IBMDP not just to heuristics, but to **VI-Sim**—a greedy-like deterministic Value Iteration planner using the exact same similarity-based model.}
+\begin{itemize}
+    \item \textbf{Result:} IBMDP (stochastic ensemble) achieved \textbf{47\%} alignment with the theoretical ground truth, whereas the deterministic/greedy-like baseline (VI-Sim) achieved only \textbf{36\%}.
+    \item \textbf{Conclusion:} This isolates the benefit of the ensemble MCTS planning. Greedy methods often fail in ``information bottleneck'' scenarios—where a cheap assay provides low immediate reward but is required to unlock the interpretability of a subsequent assay. MCTS-DPW looks ahead to identify these non-myopic sequences.
+\end{itemize}
+
+\textbf{Weakness 3: Figures and tables are difficult to read; overlapping captions.}
+
+\textbf{Response:} \tc{We apologize for this oversight. We have revised the experimental section:}
+\begin{itemize}
+    \item \tc{Fixed the \LaTeX{} float settings to eliminate caption overlap.}
+    \item \tc{Rewritten the captions for Figure 2 and Table 1 to explain the Pareto frontiers and cost comparisons.}
+    \item \tc{Increased font sizes and contrast in all plots to improve readability.}
+\end{itemize}
+
+\section*{Response to Questions}
+
+\textbf{Question 1: Please see the comments in the Weaknesses part.}
+
+\textbf{Response:} Please refer to our detailed responses above regarding data dependency and baseline comparisons.
+
+\textbf{Question 2: The variance-normalized Euclidean distance might be violated by complex biological realities (nonlinear/threshold effects).}
+
+\textbf{Response:} \tc{We agree that biology is inherently nonlinear. However, Kernel methods (Eq. 4) are mathematically established universal approximators capable of modeling nonlinear manifolds locally. While our Synthetic Benchmark (Appendix D) utilized a linear ground truth with independent features to enable exact computation of the optimal policy, this controlled setting serves to validate the similarity-based estimator's convergence properties (Appendix~\ref{appendix:consistency_full}). The benchmark is not intended to test nonlinearity—rather, it provides a tractable baseline where we can prove consistency. More importantly, the kernel-based approach is inherently nonparametric. Unlike linear regression which fits a global plane, IBMDP predicts outcomes based on local similarity-weighted averaging over historical cases. This local approximation naturally adapts to non-linear manifolds where the structure-activity relationship varies across chemical space without requiring explicit functional form assumptions.}
+
+\textbf{Question 3: Justification for MCTS-DPW over simpler planners.}
+
+\textbf{Response:} The choice of MCTS with Double Progressive Widening (DPW) is dictated by the \textbf{combinatorial nature of the action space}.
+At each decision step, the agent can select any subset of unmeasured assays. For $M$ available assays, the action space size is $2^{|U_t|}$. Simple planners like standard Value Iteration require enumerating all possible child nodes, which becomes computationally intractable as the assay panel grows. DPW dynamically limits the branching factor based on visit counts, allowing the planner to scale to large assay panels where simple enumeration fails. \tc{We have added this justification to Section 4.}
+
+\textbf{Question 4: How does the framework perform when a candidate compound is ``out-of-distribution'' (low similarity to all cases)?}
+
+\textbf{Response:} IBMDP handles out-of-distribution (OOD) compounds through **epistemic awareness**.
+When a test compound has low similarity to all historical cases, the similarity weights $w_i$ become nearly uniform (high entropy).
+\begin{itemize}
+    \item \textbf{Mechanism:} \tc{The implicit model reverts to the \textit{global prior} of the dataset, which typically has maximum variance.}
+    \item \textbf{Planner Decision:} \tc{The planner calculates the expected Information Gain of running cheap proxy assays. Because the weights are diffuse (correlations are diluted), the predicted Information Gain is near zero.}
+    \item \textbf{Result:} \tc{Consequently, the planner computes that proxies are a waste of budget. To satisfy the terminal uncertainty constraint ($H(s_T) \le \epsilon$), it will either (a) recommend the definitive expensive assay immediately, or (b) stop.}
+\end{itemize}
+In this way, the agent effectively proposes a strategy that says, ``I do not know enough to use optimized shortcuts; we must run the definitive test.''
+
+\end{document}

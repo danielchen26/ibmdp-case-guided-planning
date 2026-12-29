@@ -1,0 +1,77 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer c58F (Submission 8343)}}
+
+\begin{document}
+
+
+\tc{We thank the reviewer for their thoughtful evaluation and for noting that the POMDP interpretation of the similarity mechanism is \textbf{``convincing''} and elevates the approach into a \textbf{``principled''} framework. We are glad the reviewer found the MLASP ensemble to be a \textbf{``thoughtful design''} for handling stochastic variance.}
+
+\tc{We are grateful for the reference to Durand et al. (2025), which we address below.}
+
+Below, we address each of your specific points regarding weaknesses and questions.
+
+\section*{Response to Weaknesses}
+
+\textbf{Weakness 1: There is a lack of comparison with existing causal bayesian optimization approaches and the authors do not cite relevant work such as Durand et al 2025 https://arxiv.org/pdf/2503.19554 and other CBO works.}
+
+\textbf{Response:} \tc{We thank the reviewer for this reference. We will include a discussion of Durand et al. (2025) in our related work section.}
+\tc{However, a direct quantitative benchmark is not feasible due to a fundamental difference in problem setting:}
+\begin{itemize}
+    \item \textbf{CBO/Durand et al. (Interventional):} Solves a \textit{Control} problem. The goal is to manipulate variables (interventions) to change an outcome.
+    \item \textbf{IBMDP (Observational):} Solves a \textit{Diagnosis} problem. We operate on a fixed candidate compound. We cannot ``intervene'' to change its intrinsic properties; we can only \textit{measure} them. Our action is an information-gathering query.
+\end{itemize}
+While Durand et al. advance the frontier of finding optimal \textit{interventions}, IBMDP addresses the complementary gap of optimal \textit{characterization} where physical interventions are impossible.
+
+\textbf{Weakness 2: Dependence on historical coverage (convex hull) limits generalization.}
+
+\textbf{Response:} The reviewer correctly identifies that IBMDP relies on the convex hull of historical data. In the context of safety-critical drug discovery, we view this as a necessary \textbf{safety feature} rather than a bug.
+``Generalizing'' outside the domain of applicability (i.e., extrapolating where no data exists) is a primary risk in pharmaceutical AI. IBMDP avoids this: \tc{when a compound lies outside the convex hull of historical data, the exponential kernel (Eq. 4) assigns more uniform weights across all historical cases due to increased distances $d(s_t, D_i)$ for all $i$. This high-entropy weight distribution increases the posterior predictive variance $H(s_t)$ (Eq. 1), which the planner interprets as epistemic uncertainty. In this state, measuring proxy assays yields minimal Information Gain because the weights remain diffuse. Proxy assays then offer little Information Gain (correlations are diluted), so the planner defaults to ``ground truth'' measurements or stops early. In short, the system refuses to express confidence in regions lacking data support.}
+
+\textbf{Weakness 3 \& 4: Variance-normalized Euclidean kernel and $\lambda_k$ weights are ``ad hoc.''}
+
+\textbf{Response:} Our choice of a simple kernel with $\lambda_k=1.0$ is a deliberate design choice for \textbf{low-data regimes}.
+In early discovery campaigns ($N \approx 200$), learning a complex metric (like a Mahalanobis distance or deep embedding) often leads to severe overfitting. We chose $\lambda_k=1.0$ as a \textbf{maximum entropy prior}: without specific domain knowledge indicating one assay is more predictive than another, equal weighting is the most robust assumption. \tc{Equal weighting also follows from the principle of insufficient reason: without evidence that one assay predicts better than another, uniform weights are the least biased choice. The variance normalization ($\sigma_k^2$ in Eq. 5) makes features comparable despite differing scales---essential when mixing heterogeneous assay types.}
+\textit{Validation:} Our Synthetic Benchmark (Appendix D) serves as the rigorous validation the reviewer requested. Even with this ``simple'' kernel, IBMDP recovered the optimal policy \textbf{47\%} of the time (vs. \textbf{36\%} for deterministic methods), proving that the ensemble planner successfully navigates the landscape despite the regularization of the simple kernel.
+
+\textbf{Weakness 5: Constraints handling (hard-coded vs. Pareto) not analyzed.}
+
+\textbf{Response:} We utilized hard constraints ($H(s) \le \epsilon$) to align with industrial reality. Drug discovery progression decisions are typically binary gates (Go/No-Go) defined by specific confidence thresholds, rather than Pareto trade-offs. A project team generally requires that safety be proven to a specific level $X$, rather than accepting a solution that trades safety for cost.
+
+\section*{Response to Questions}
+
+\textbf{Question 1: Sensitivity to representativeness? Would performance degrade outside the convex hull?}
+
+\textbf{Response:} When a test compound is outside the convex hull, similarity weights become uniform (high entropy). The planner detects this as a state of maximum uncertainty where cheap proxy assays yield near-zero Information Gain (due to diluted correlations). Consequently, the performance does not ``degrade'' into errors; rather, the policy conservatively defaults to ``measure the target directly'' or ``stop.'' This fail-safe behavior is desirable.
+
+\textbf{Question 2: Why assume Gaussian noise in the similarity kernel? Biological assays are heavy-tailed.}
+
+\textbf{Response:} \tc{The Gaussian kernel grounds our POMDP equivalence (Appendix A shows the similarity weights form a valid Bayesian posterior under Gaussian likelihood) and keeps belief updates tractable. Heavy-tailed assay noise is a fair concern, but the 50-member ensemble averages out outliers effectively. Alternative kernels---Laplacian for heavier tails, Student-t for outlier robustness---slot into the same framework (see Appendix A.3). In practice, Gaussian + ensembling proved robust across all our experiments.}
+
+\textbf{Question 3: Comparison to molecular fingerprints or learned embeddings?}
+
+\textbf{Response:} We utilized causal features (QSAR predictions + observed assays) to align with the scientist's workflow. However, the distance metric is modular. Adding Morgan fingerprints or learned embeddings to the feature set $\mathcal{K}_t$ is a straightforward extension that does not alter the core algorithmic logic.
+
+\textbf{Question 4: Robustness to temperature $\lambda_w$? Did you conduct ablation?}
+
+\textbf{Response:} Yes, Appendix B.1 details our parameter selection. We found $\lambda_w=1.0$ (corresponding to a tempered posterior $\beta=2.0$) balanced locality with support. Extremely high temperatures degrade to random sampling, while low temperatures reduce to nearest-neighbor lookup. The MLASP voting mechanism provides significant stability against minor hyperparameter fluctuations.
+
+\textbf{Question 5: Would a multi-objective formulation be more interpretable?}
+
+\textbf{Response:} While Pareto plots (like Figure 2) are useful for analysis, for the \textit{planning agent itself}, we found that hard constraints better reflect the decision boundaries of the domain (as discussed in Response to Weakness 5).
+
+\textbf{Question 6: Scalability of $O(|D| \cdot d)$ for larger datasets?}
+
+\textbf{Response:} For enterprise scales ($|D| > 10^6$), exact kernel computation is linear and easily parallelizable. Furthermore, we can employ Approximate Nearest Neighbor (ANN) methods (e.g., FAISS) to restrict weight computation to the top-$k$ neighbors, reducing complexity to $O(k \cdot d)$ without fundamental changes to the planner.
+
+\textbf{Question 7: Could the implicit transition model be coupled with VAEs?}
+
+\textbf{Response:} This is a promising direction. One could replace the discrete historical sampling with sampling from a VAE's latent space conditioned on observations. However, we deliberately avoided this in this work to eliminate the risk of generative ``hallucination,'' ensuring all simulated outcomes are grounded in real, historically observed data points.
+
+\end{document}

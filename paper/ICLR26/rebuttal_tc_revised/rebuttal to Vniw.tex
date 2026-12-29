@@ -1,0 +1,71 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer Vniw (Submission 8343)}}
+\author{Authors}
+\date{}
+
+\begin{document}
+
+
+\tc{We thank the reviewer for acknowledging that the presentation of the methods section is clear. However, we respectfully disagree with the assessment regarding the justification of the similarity assumption and the novelty of the contribution.}
+
+\tc{The reviewer raises concerns about the validity of the similarity weights and the novelty of using MCTS. These concerns stem from viewing the work through a general RL lens rather than the specific constraints of scientific discovery. Below, we address each weakness and question.}
+
+\section*{Response to Weaknesses}
+
+\textbf{Weakness 1: Lacking justification for the similarity assumption (similar structure $\to$ similar property).}
+
+\textbf{Response:} \tc{We emphasize that this assumption is not an ad-hoc design choice but the fundamental axiom of medicinal chemistry, known as the Similar Property Principle, which holds that structurally similar molecules tend to exhibit similar biological properties and underpins the entire field of Quantitative Structure-Activity Relationships (QSAR).}
+\begin{itemize}
+    \item \textbf{Domain Justification:} \tc{In drug discovery, it is chemically established that small changes in molecular structure typically lead to small changes in biological properties (the manifold hypothesis). Our variance-normalized kernel (Eqs. 4-5) is a standard implementation of this principle, widely used in kernel ridge regression for molecular property prediction.}
+    \item \textbf{Generalizability:} \tc{The reviewer notes this may not generalize to pixel-based domains. We agree. IBMDP is explicitly designed for \textit{scientific experimental planning} where features are causal/structural, not for general-purpose robotic control from pixels. We will clarify this scope in the introduction.}
+\end{itemize}
+
+\textbf{Weakness 2: Novelty of MCTS-DPW is not clearly established.}
+
+\textbf{Response:} We do not claim MCTS-DPW itself is novel. The novelty lies in the \textbf{Implicit Bayesian Transition Model}.
+Standard MCTS requires a generative model (simulator) $s' \sim P(s'|s,a)$. In our setting, no such simulator exists, and we have no $(s,a,s')$ transition tuples to learn one. \tc{Our contribution is the mechanism that transforms a \textit{static database} of historical outcomes into a \textit{generative transition function} via similarity-weighted posterior predictive sampling (Eq.~\eqref{eq:transition-prob}). This allows standard planners (like MCTS) to operate in simulator-free, tuple-free environments.}
+
+\textbf{Weakness 3: Interpretation of Figure 2 (uncertainty is internal) and missing comparisons.}
+
+\textbf{Response:}
+\begin{itemize}
+    \item \textbf{External Validation:} \tc{While the planner optimizes internal uncertainty, the Cost (x-axis) and Success Rate reported in Table 1 are external, real-world metrics. We demonstrate that optimizing the internal metric leads to a 92\% reduction in real-world resource consumption compared to the behavioral baseline (the rule-based heuristic used by chemists).}
+    \item \textbf{Baseline Request (Learned Dynamics):} \tc{The reviewer suggests a baseline of "learning the dynamics model + MCTS." With small datasets ($N \approx 200$), training an explicit parametric dynamics model (e.g., a Neural Network predicting $s'$) leads to severe overfitting and ``hallucination'' of transitions. Our \textbf{VI-Sim} baseline (Section 5.2) represents the best possible version of this: a deterministic planner using the non-parametric similarity model. IBMDP (stochastic ensemble) outperformed VI-Sim (47\% vs 36\% alignment), proving the value of the ensemble approach.}
+\end{itemize}
+
+\textbf{Weakness 4: Sample size (100 trials) and missing Ensemble Ablation.}
+
+\textbf{Response:}
+\begin{itemize}
+    \item \textbf{Sample Size:} \tc{100 independent trials (Section 5.2, Table 2) is standard for planning benchmarks; the aggregate alignment metrics (47\% Top-1 vs 36\% for VI-Sim, 66\% Top-2 coverage) demonstrate stability beyond single-run variance.}
+    \item \textbf{Ensemble Ablation:} \tc{We implicitly provided this ablation in Table 2.}
+    \begin{itemize}
+        \item \textbf{Single Deterministic Planner (VI-Sim):} 36\% match with optimal policy.
+        \item \textbf{Ensemble Planner (IBMDP):} 47\% match (Top-1) and 66\% coverage (Top-2).
+    \end{itemize}
+    The performance gap (11 absolute percentage points) quantifies the gain from the ensemble mechanism, which smooths out the high variance of individual stochastic rollouts.
+\end{itemize}
+
+\section*{Response to Questions}
+
+\textbf{Question 1: Justification for the similarity-based weight function?}
+
+\textbf{Response:} As detailed in the response to Weakness 1, this is based on the **Similar Property Principle**, the foundational assumption of cheminformatics. \tc{Empirical validity is provided by the **Synthetic Benchmark (Appendix D)**: over 100 trials, IBMDP's ensemble aligned with the VI-Theo optimal policy in 47\% of cases versus 36\% for the deterministic VI-Sim baseline (Table 2), indicating that the similarity kernel captures the requisite structure for planning.}
+
+\textbf{Question 2: Connection to Related Work (Liu et al., 2020) and transition assumptions?}
+
+\textbf{Response:} We thank the reviewer for the reference to Liu et al. (2020). However, there is a critical distinction:
+\begin{itemize}
+    \item \textbf{Batch RL (Liu et al.):} \tc{Assumes the existence of a dataset of transition tuples $\mathcal{D} = \{(s, a, r, s')\}$. The challenge is distributional shift.}
+    \item \textbf{IBMDP Setting:} \tc{We have \textbf{no transition tuples}. We only have static outcome vectors $\mathcal{D} = \{(x_i, y_i)\}$. We cannot ``look up'' a transition; we must construct one by identifying analogs.}
+\end{itemize}
+\tc{Our work addresses the "pre-Batch RL" problem: how to plan when you don't even have a trajectory dataset, only a database of final outcomes. We will add this clarification to the Related Work section.}
+
+\end{document}

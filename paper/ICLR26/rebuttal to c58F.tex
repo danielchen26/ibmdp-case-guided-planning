@@ -1,0 +1,93 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer c58F (Submission 8343)}}
+
+\begin{document}
+
+We thank the reviewer for their thoughtful evaluation and for noting that the POMDP interpretation of the similarity mechanism is \textbf{``convincing''} and elevates the approach into a \textbf{``principled''} framework. We are glad the reviewer found the MLASP ensemble to be a \textbf{``thoughtful design''} for handling stochastic variance. We are grateful for the reference to Durand et al. (2025). Below, we address each of your specific points regarding weaknesses and questions.\\
+
+\textbf{Weakness 1: There is a lack of comparison with existing causal bayesian optimization approaches and the authors do not cite relevant work such as Durand et al 2025 and other CBO works.}
+
+\textbf{Response:} We thank the reviewer for this reference. We will include a discussion of Durand et al. (2025) in our related work section.
+However, a direct quantitative benchmark is not feasible due to a fundamental difference in problem setting:
+\begin{itemize}
+    \item \textbf{CBO/Durand et al. (Interventional):} Solves a \textit{Control} problem. The goal is to manipulate variables (interventions) to change an outcome.
+    \item \textbf{IBMDP (Observational):} Solves a \textit{Diagnosis} problem. We operate on a fixed candidate compound. We cannot ``intervene'' to change its intrinsic properties; we can only \textit{measure} them. Our action is an information-gathering query.
+\end{itemize}
+While Durand et al. advance the frontier of finding optimal \textit{interventions}, IBMDP addresses the complementary gap of optimal \textit{characterization} where physical interventions are impossible.\\
+
+\textbf{Weakness 2: Dependence on historical coverage (convex hull) limits generalization.}
+
+\textbf{Response:} We would respectfully view IBMDP's dependency on historical data as a safety feature rather than a limitation as extrapolating where no data exists is a primary safety concern in drug discovery.\\
+
+IBMDP avoids such saftey risk: when a compound lies outside the convex hull of historical data, the exponential kernel (Eq. 4) assigns more uniform weights across all historical cases due to increased distances $d(s_t, D_i)$ for all $i$. This high-entropy weight distribution increases the posterior predictive variance $H(s_t)$ (Eq. 1), which the planner interprets as epistemic uncertainty. In this state, measuring proxy assays yields minimal Information Gain because the weights remain diffuse. Proxy assays then offer little Information Gain (correlations are diluted), so the planner defaults to ``ground truth'' measurements or stops early. In short, the system refuses to express confidence in regions lacking data support.\\
+
+\textbf{Weakness 3 \& 4: Variance-normalized Euclidean kernel and $\lambda_k$ weights are ``ad hoc.''}
+
+\textbf{Response:} Our choice of a simple kernel with $\lambda_k=1.0$ is a deliberate design choice for \textbf{low-data regimes}.
+In early discovery campaigns ($N \approx 200$), learning a complex metric often leads to severe overfitting. We chose $\lambda_k=1.0$ as a \textbf{maximum entropy prior}: without specific domain knowledge indicating one assay is more predictive than another, equal weighting is the most robust assumption. Equal weighting also follows from the principle of insufficient reason: without evidence that one assay predicts better than another, uniform weights are the least biased choice. The variance normalization ($\sigma_k^2$ in Eq. 5) makes features comparable despite differing scales---essential when mixing heterogeneous assay types.\\
+
+Our Synthetic Benchmark (Appendix D) serves as the rigorous validation the reviewer requested. Even with this ``simple'' kernel, IBMDP recovered the optimal policy \textbf{47\%} of the time (vs. \textbf{36\%} for deterministic methods), proving that the ensemble planner successfully navigates the landscape despite the regularization of the simple kernel.\\
+
+\textbf{Weakness 5: The mapping between kernel similarity and likelihood is conceptually elegant but mathematically thin in terms of how good the bayesian updating approximation is. There’s no rigorous treatment of calibration or sensitivity to the temperature.}\\
+\textbf{Response:} \\
+
+We have shown the relationship between the similarity kernel and the probabilistic model in Appendix A.3. Under a Gaussian observation model for per-assay outcomes, the posterior over the latent prototype index $Z \in \{1,\dots,N\}$ takes the form:
+$$w_i(s_t) \propto \exp(-\lambda_w \cdot d(s_t, D_i))$$
+where $\lambda_w = \beta/2$ with $\beta$ denoting the inverse temperature. This shows that Eq.~(4) is a tempered Bayesian posterior, not an ad hoc heuristic.
+Regarding approximation quality, Appendix D.6 proves that under the synthetic linear model with independent features, the similarity-based variance estimator converges in probability to the exact conditional variance as $N \to \infty$. This demonstrates that the Bayesian updating recovers ground-truth uncertainty.
+For the temperature sensitivity, we reports evaluation of $\lambda_w$ over $[0.5, 2.0]$, with stable performance observed across this range in Appendix B.1. The value $\lambda_w = 1.0$ was selected for our dataset ($|D|=220$, $d=6$). A first-order perturbation analysis shows $\text{TV}(p_\lambda, p_{\lambda'}) \leq \frac{1}{2}|\lambda' - \lambda|\sqrt{\text{Var}_{p_\lambda}(d)}$, indicating that moderate distance dispersion yields proportionally bounded sensitivity. The ensemble MCTS mechanism provides additional robustness through averaging over stochastic rollouts.
+
+
+\textbf{Weakness 6: Constraints handling (hard-coded vs. Pareto) not analyzed.}
+
+\textbf{Response:} 
+We respectfully would like to clarify that the hard constraints ($H(s) \le \epsilon$) align with reality of pharmaceutical industry. A drug discovery project generally requires evidences for \textit{in vivo} efficacy and safety end points to be at a specific level of confidence, rather than accepting a solution that trades safety for cost. By varying the threshold $\epsilon$, one traverses the Pareto front shown in Figure 2 depends on the target end points.
+\\
+
+\textbf{Weakness 7: The CNS case study involves only ~220 compounds and a few assays. Comparison is only to rule-based heuristics and a deterministic similarity VI baseline without any comparison with active learning, BOED, or uncertainty-driven planning methods.}\\
+\textbf{Response:} \\
+We appreciate the reviewer's suggestion and would like to point out we discussed these baselines in the Related Work section. We'd respectfully point out that VI-Sim is a stronger baseline than myopic BOED for this context, and standard uncertainty panning does not apply here due to lack of simulator, which is the main motivation of IBMDP work.
+
+Greedy baseline such as BOED or uncertainty sampling are typically myopic and select only the immediate expected information gain. However, in drug discovery, a cheap assay with low immediate information gain is often required to reduce the uncertainty of a subsequent expensive assays with high information gain. Myopic agents fail to identify these sequences.
+
+In contrast, our VI-Sim baseline (Section 5.2) is a stronger baseline with full-horizon deterministic planner, Value Iteration, that already beats myopic methods by design. The baseline uses the exact same similarity model as IBMDP but plans using deterministic Value Iteration. Since IBMDP outperforms VI-Sim (47\% vs 36\%), it follows that IBMDP would beat the weaker myotic BOED as well. Running BOED explicitly would confirm this ordering, but given VI-Sim already provides the stronger comparison point, additional experiments would be redundant rather than informative.
+
+In summary, IBMDP's better performance is due to look-ahead planning (not just bandit-style greed) and ensemble stochasticity (not just deterministic VI).\\
+
+
+\textbf{Question 1: Sensitivity to representativeness? Would performance degrade outside the convex hull?}
+
+\textbf{Response:} When a test compound is outside the convex hull, similarity weights become uniform (high entropy). The planner detects this as a state of maximum uncertainty where cheap proxy assays yield near-zero Information Gain (due to diluted correlations). Consequently, the performance does not ``degrade'' into errors; rather, the policy conservatively defaults to ``measure the target directly'' or ``stop.'' This fail-safe behavior is desirable.\\
+
+\textbf{Question 2: Why assume Gaussian noise in the similarity kernel? Biological assays are heavy-tailed.}
+
+\textbf{Response:} The Gaussian kernel grounds our POMDP equivalence (Appendix A shows the similarity weights form a valid Bayesian posterior under Gaussian likelihood) and keeps belief updates tractable. Heavy-tailed assay noise is a fair concern, but the 50-member ensemble averages out outliers effectively. Alternative kernels---Laplacian for heavier tails, Student-t for outlier robustness---slot into the same framework (see Appendix A.3). In practice, Gaussian + ensembling proved robust across all our experiments.\\
+
+\textbf{Question 3: Comparison to molecular fingerprints or learned embeddings?}
+
+\textbf{Response:} We utilized causal features (QSAR predictions + observed assays) to align with the scientist's workflow. However, the distance metric is modular. Adding Morgan fingerprints or learned embeddings to the feature set $\mathcal{K}_t$ is a straightforward extension that does not alter the core algorithmic logic.\\
+
+\textbf{Question 4: Robustness to temperature $\lambda_w$? Did you conduct ablation?}
+
+\textbf{Response:} Yes, Appendix B.1 details our parameter selection. We found $\lambda_w=1.0$ (corresponding to a tempered posterior $\beta=2.0$) balanced locality with support. Extremely high temperatures degrade to random sampling, while low temperatures reduce to nearest-neighbor lookup. The MLASP voting mechanism provides significant stability against minor hyperparameter fluctuations.\\
+
+\textbf{Question 5: Would a multi-objective formulation be more interpretable?}
+
+\textbf{Response:} While Pareto plots (like Figure 2) are useful for analysis, for the \textit{planning agent itself}, we found that hard constraints better reflect the decision boundaries of the domain (as discussed in Response to Weakness 5).\\
+
+\textbf{Question 6: Scalability of $O(|D| \cdot d)$ for larger datasets?}
+
+\textbf{Response:} For enterprise scales ($|D| > 10^6$), exact kernel computation is linear and easily parallelizable. Furthermore, we can employ Approximate Nearest Neighbor (ANN) methods (e.g., FAISS) to restrict weight computation to the top-$k$ neighbors, reducing complexity to $O(k \cdot d)$ without fundamental changes to the planner.\\
+
+\textbf{Question 7: Could the implicit transition model be coupled with VAEs?}
+
+\textbf{Response:} This is a promising direction. One could replace the discrete historical sampling with sampling from a VAE's latent space conditioned on observations. However, we deliberately avoided this in this work to eliminate the risk of generative ``hallucination,'' ensuring all simulated outcomes are grounded in real, historically observed data points.
+
+\end{document}

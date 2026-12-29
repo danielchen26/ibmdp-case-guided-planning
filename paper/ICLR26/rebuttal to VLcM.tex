@@ -1,0 +1,54 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{blue}{#1}}
+\newcommand{\yx}[2]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer VLcM (Submission 8343)}}
+\author{Authors}
+\date{}
+
+\begin{document}
+
+
+We thank the reviewer for their constructive feedback. We address your comments weaknesses and questions below.\\
+
+\textbf{Weakness 1: Dependence on historical data.}
+
+Response: We agree with the reviewer. This limitation is inherent to our problem setting. Without access to a simulator or explicit transition data, the framework cannot discover policies beyond what the historical evidence supports. We have explicitly acknowledged this in the \textbf{Limitations} section. However, in drug discovery, historical data from hundreds of compounds typically provides rich coverage of the relevant compound space, and our method is designed for settings where mechanistic simulators of pharmacokinetics and pharmacodynamic systems are unavailable. \\
+
+\textbf{Weakness 2: Lack of simple computational baselines}
+
+Response: We appreciate the comments. We'd like to point out that the traditional heuristic baseline used in the CNS drug discovery example is a greedy, rule-based approach, which uses immediate QSAR prediction without look-ahead planning. The superior performance of IBMDP demonstrates that multi-step planning outperforms greedy strategy. We further compared IBMDP against value iteration (VI-Sim), a "simple computational methods", which is usually superior to a simple greedy heuristic. The results showed that the IBMDP outperformed even with this stronger VI-Sim baseline. \\
+
+\textbf{Weakness 3: Figures and tables readability.}
+
+Response: We have fixed the formatting and \tc{rewritten the captions} for Figure 2 and Table 1 for better readability.\\
+
+\textbf{Question 1: 'Please see the comments in the Weaknesses part.'}
+
+Response: Please refer to our detailed responses above.\\
+
+\textbf{Question 2: The variance-normalized Euclidean distance might be violated by complex biological realities (nonlinear/threshold effects).}
+
+\textbf{Response:} \yx{We agree that biology is inherently nonlinear and have acknowledged this in the Limitations section in our original submission. \\
+
+However, we'd respectfully clarify that, while global models often fail at thresholds, kernel methods used in Eq. 4 is a non-parametric local appoarximator, and is capable of modeling nonlinear manifolds within local neighborhoods. As long as it holds locally that the similar historical cases exhibit similar outcome, the kernal can effectively captures the underlying dynamics regardless of global non-linearity.}\\
+
+To empirically validate this, our experiment in the Appendix D using synthetic data generated data with truncated normal distributions with sharp nonlinear cutoffs. Despite this nonlinearity, the similarity-based IBMDP successfully recovered the optimal policy, demonstrating that the kernel approach is robust to deviations from strict linearity in the underlying data.\\
+
+\textbf{Question 3: Justification for MCTS-DPW over simpler planners.}
+
+\textbf{Response:} The choice of MCTS with Double Progressive Widening (DPW) is dictated by the \textbf{combinatorial nature of the action space}.
+At each decision step, the agent can select any subset of unmeasured assays. For $M$ available assays, the action space size is $2^{|U_t|}$. Simple planners like standard Value Iteration require enumerating all possible child nodes, which becomes computationally intractable as the assay panel grows. DPW dynamically limits the branching factor based on visit counts, allowing the planner to scale to large assay panels where simple enumeration fails. Furthermore, the continuous state space (compound features) also necessitates progressive widening to efficiently explore without discretization. \tc{We have added this justification to Section 4}.
+\\
+
+
+\textbf{Question 4: How does the framework perform when a candidate compound is ``out-of-distribution'' (low similarity to all cases)?}
+
+In the IBMDP framework, when a test compound has low similarity to all historical cases, the distribution of similarity weights $w_i$ become more nearly uniform leading to a more uniform sampling of historical cases. As a result of the nearly uniform weights, the expected information gain of running cheap and fast assays is negligible. Under the terminal-uncertainty constraint $H(s_T)\le\epsilon$ and a fixed budget, IBMDP either suggests the definitive assay immediately or stops if the constraint cannot be met without overspend. We discussed this expected behavior in the Limitations section: "similarity-based sampling cannot discover strategies absent from D".
+
+\end{document}

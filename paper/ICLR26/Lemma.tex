@@ -1,0 +1,59 @@
+\subsection{Theory at a glance}
+We summarize the key properties of IB-MDP used in planning. Proof sketches are brief; full details appear in Appendix~\ref{app:theory}.
+
+\begin{lemma}[Coherent case-based generative model]\label{lem:coherent}
+Let $Z\in\{1,\ldots,N\}$ be a latent index over records $D_Z\in\mathcal{D}$ with prior $P(Z\!=\!i\mid s_0)$.
+Given the kernel-as-likelihood update
+\[
+P(Z\!=\!i\mid s_t)\ \propto\ P(o_t\mid Z\!=\!i, s_{t-1})\,P(Z\!=\!i\mid s_{t-1}),
+\quad
+P(o_t\mid Z\!=\!i, s_{t-1})\ \propto\ \exp\!\big[-\lambda_w\, d(s_t, D_i)\big],
+\]
+the induced process defines a coherent joint over an episode:
+\[
+P\big(\{y_{a_t}\}_{t=1}^{T}\mid s_0\big)
+\;=\;
+\sum_{i=1}^N P(Z\!=\!i\mid s_0)\ \prod_{t=1}^{T} P\big(y_{a_t}\mid Z\!=\!i, s_{t-1}\big),
+\]
+where at step $t$ we sample $y_{a_t}$ from the empirical conditional of $D_Z$ (the $a_t$-column) and set $s_t=s_{t-1}\cup\{(a_t,y_{a_t})\}$.
+\end{lemma}
+\emph{Proof sketch.} Condition on $Z$. Given $Z=i$, the outcomes across steps are conditionally independent given $\{a_t\}$ and the evolving $s_{t-1}$ but come from the same prototype $D_i$; marginalizing $Z$ yields the mixture form. The recursive update for $P(Z\mid s_t)$ is Bayes’ rule with a kernelized likelihood, so the mixture weights remain normalized and consistent across time.
+
+\begin{theorem}[Planning error under kernel-likelihood approximation]\label{thm:simlemma}
+Assume per-step costs are bounded: $0\le R(s,a)\le C_{\max}$, discount $\gamma\in[0,1)$, horizon $T$. Let $P^\star(y_a\mid s)$ denote the (unknown) true conditional and let
+\[
+Q(y_a\mid s)\ =\ \sum_{i=1}^N w_i(s)\,\delta_{y_{i,a}}
+\]
+be the IB-MDP mixture with weights $w_i(s)=P(Z\!=\!i\mid s)$.
+If for all $(s,a)$ the total-variation error satisfies
+\[
+\big\|P^\star(\cdot\mid s,a)-Q(\cdot\mid s,a)\big\|_{\text{TV}} \ \le\ \varepsilon,
+\]
+then for any policy $\pi$,
+\[
+\big|J^\star(\pi)-J_{\text{IB}}(\pi)\big|
+\ \le\
+\frac{2 C_{\max}}{(1-\gamma)^2}\,\varepsilon
+\quad\text{(infinite-horizon)},\qquad
+\big|J^\star(\pi)-J_{\text{IB}}(\pi)\big|\ \le\ 2 C_{\max}\,T\,\varepsilon
+\quad\text{(finite-horizon)}.
+\]
+\end{theorem}
+\emph{Proof sketch.} Standard coupling / simulation-lemma argument: TV error upper-bounds one-step transition mismatch; value error accumulates geometrically under discount (or linearly in $T$). Rewards are identical across models, so only transition error contributes; see Appendix for details.
+
+\begin{proposition}[Constraint satisfaction via margining]\label{prop:constraints}
+Suppose we have calibrated estimators $\widehat{\mathcal{L}}(s)$ and $\widehat{\mathcal{H}}(s)$ such that with probability at least $1-\alpha$,
+\[
+\sup_{s}\big|\widehat{\mathcal{L}}(s)-\mathcal{L}(s)\big|\le \xi
+\qquad\text{and}\qquad
+\sup_{s}\big|\widehat{\mathcal{H}}(s)-\mathcal{H}(s)\big|\le \zeta.
+\]
+If the planner enforces \emph{margined} constraints
+\[
+\widehat{\mathcal{L}}(s_t)\ \ge\ \tau+\xi\ \ \ \forall t<T,
+\qquad
+\widehat{\mathcal{H}}(s_T)\ \le\ \epsilon-\zeta,
+\]
+then with probability at least $1-\alpha$ the \emph{true} constraints $\mathcal{L}(s_t)\ge\tau$ for all $t<T$ and $\mathcal{H}(s_T)\le\epsilon$ hold along the executed trajectory.
+\end{proposition}
+\emph{Proof sketch.} Uniform estimation errors imply one-sided guarantees after margining; apply a union bound across time steps (or use optional stopping with bounded $T$).

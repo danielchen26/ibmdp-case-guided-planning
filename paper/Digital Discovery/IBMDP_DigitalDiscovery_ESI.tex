@@ -1,0 +1,388 @@
+% =====================================================================
+%  ELECTRONIC SUPPLEMENTARY INFORMATION (ESI)
+%  for: Case-Guided Sequential Assay Planning in Drug Discovery
+%  Reorganized from the appendices of arXiv.tex into RSC ESI form.
+%
+%  NOTES FOR THE AUTHOR (Sean):
+%  * S-numbering applied to sections/equations/figures/tables per RSC.
+%  * TWO long mechanical blocks are left as marked PASTE-IN SLOTS rather
+%    than re-transcribed, to avoid introducing errors into content that
+%    is already correct in your source:
+%      (a) full step-by-step VI-Sim consistency proof (Section S4.6)
+%          -> paste arXiv.tex lines ~1013-1110, relabel \eqref to S-form.
+%      (b) 100-row trial-by-trial table (Section S4.8, Table S7)
+%          -> paste arXiv.tex Table 7 (lines ~1157-1281), relabel.
+%  * Section S3 is a rewritten, de-escalated replacement for your former
+%    Appendix C ("...Unfairness of Direct Comparison"); factual table kept.
+%  * Uses your IB-MDP_paper.bib; a local bibliography is included so the
+%    ESI compiles standalone for review (RSC merges SI refs into the main
+%    reference list at typesetting).
+% =====================================================================
+
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{times, amsmath, amssymb, graphicx, booktabs, array, tabularx}
+\usepackage[numbers,super,sort&compress]{natbib}
+\usepackage{hyperref}
+\usepackage{url}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thesubsection}{S\arabic{section}.\arabic{subsection}}
+\renewcommand{\theequation}{S\arabic{equation}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+
+\title{Electronic Supplementary Information\\[2pt]
+\large Case-Guided Sequential Assay Planning in Drug Discovery}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent This document provides supporting derivations, implementation details, and extended results. Section~\ref{esi:pomdp} establishes the POMDP interpretation of IBMDP; Section~\ref{esi:impl} gives implementation and complexity details; Section~\ref{esi:positioning} positions IBMDP relative to standard RL frameworks; Section~\ref{esi:synthetic} documents the synthetic benchmark and its consistency analysis; Section~\ref{esi:public} reports the public-dataset stress test; Section~\ref{esi:notation} collects all notation. Numbers are prefixed with ``S''; references to the main text are given explicitly (e.g.\ ``Eqn (3) of the main text'').
+
+% =====================================================================
+\section{Theoretical framework: IBMDP as a POMDP}
+\label{esi:pomdp}
+% =====================================================================
+We show that the similarity-weighted, case-based approach is a computationally tractable implementation of Bayesian belief updating within a Partially Observable Markov Decision Process (POMDP) for information-gathering problems.
+
+\subsection{POMDP preliminaries}
+A POMDP is $(\mathcal{S}, \mathcal{A}, \Omega, P, O, R, \gamma)$ with hidden states $\mathcal{S}$, actions $\mathcal{A}$, observations $\Omega$. The agent maintains a belief $b_t(s)$; after $A_t$ and observation $\omega_t$ it updates via the Bayes filter,
+\begin{equation}
+b_{t+1}(s') \;\propto\; O(\omega_t \mid s', A_t)\;\sum_{s\in\mathcal{S}} P(s'\mid s, A_t)\, b_t(s).
+\label{esi:pomdp-belief}
+\end{equation}
+
+\paragraph{The information-gathering case.}
+The intrinsic properties of $x_\star$ are fixed; an assay reveals information without changing them, giving a static latent state with identity transition $P(s'\mid s, A_t)=\mathbf{1}[s'=s]$, under which Eqn~\eqref{esi:pomdp-belief} reduces to the multiplicative Bayes' rule
+\begin{equation}
+b_{t+1}(s)\;\propto\; O(\omega_t\mid s, A_t)\, b_t(s).
+\label{esi:pomdp-static}
+\end{equation}
+
+\subsection{Latent-index model and correspondence}
+Introduce a discrete latent $Z\in\{1,\dots,N\}$, each value indexing a record $D_i\in\mathcal{D}$; $Z$ is the hidden state (the ``true prototype'' of $x_\star$). Maintaining a belief over $Z$ implicitly maintains a belief over the unobserved profile of $x_\star$ (Table~\ref{esi:pomdp-map}).
+
+\subsection{Equivalence of the similarity update and Bayesian filtering}
+With prior $w_i(s_t)\equiv P(Z=i\mid s_t)$ and observation $\omega_t\equiv\{y_{\star,j}\}_{j\in A_t}$, substituting into Eqn~\eqref{esi:pomdp-static} gives
+\begin{equation}
+w_i(s_{t+1}) = \frac{p(\omega_t \mid Z=i, A_t)\;w_i(s_t)}{\sum_{\ell=1}^N p(\omega_t \mid Z=\ell, A_t)\;w_\ell(s_t)},
+\end{equation}
+a principled Bayesian recursion. Modelling $p(y_a\mid Z=i,a)\propto\exp(-\tfrac{\lambda_a}{2}(y_a-y_{i,a})^2/\sigma_a^2)$ and assuming conditional independence across a batch given $Z$ (enabling tractable inference; empirical robustness to violations is provided by ensemble averaging), recursive updating from a uniform prior yields a posterior over $Z$ with exactly the similarity-weight form,
+\[
+w_i(s_t)\propto\prod_{a\in M_t}p(y_a\mid Z=i,a)=\exp\!\Big(-\tfrac12\sum_{a\in M_t}\lambda_a\tfrac{(y_a-y_{i,a})^2}{\sigma_a^2}\Big)\equiv\exp(-\lambda_w d(s_t,D_i)),
+\]
+where $\lambda_w=\beta/2$ ($\beta$ the inverse temperature; $\lambda_w=1/2$ for $\beta=1$). The similarity function is therefore a tempered Bayesian posterior over latent prototypes.
+
+\subsection{Posterior-predictive transition model}
+Marginalizing over $Z$,
+\[
+P(s_{t+1}\mid s_t,A_t)=\sum_{i=1}^N w_i(s_t)\,\delta_{\,s_t\oplus\{(a_j,y_{i,j})\}_{j\in A_t}}(s_{t+1}),
+\]
+so sampling a case $D_i$ by $w_i(s_t)$ and copying its outcomes is a principled draw from the posterior predictive.
+
+\subsection{Implications}
+The changing weights within an MCTS simulation represent the evolving belief, not arbitrary non-stationarity; MCTS explores the consequences of actions on the future belief without an explicit belief-space representation; effectiveness relies on the coverage of $\mathcal{D}$ and the kernel choice (Gaussian here; Laplacian/Student-$t$ may better handle heavy tails); and representing the belief implicitly through weights avoids maintaining an explicit distribution over a vast hidden-state space.
+
+\begin{table}[h!]
+\centering
+\caption{Conceptual mapping between POMDP components and IBMDP.}
+\label{esi:pomdp-map}
+\vspace{4pt}\scriptsize
+\begin{tabular}{p{4cm} p{5.5cm} p{3.5cm}}
+\toprule
+\textbf{POMDP component} & \textbf{IBMDP equivalent} & \textbf{Notes} \\
+\midrule
+Hidden state ($s\in\mathcal{S}$) & Latent index $Z=i$ over $D_i\in\mathcal{D}$ & The ``true'' unknown candidate profile. \\
+Belief state ($b_t(s)$) & Weights $w_i(s_t)\equiv P(Z=i\mid s_t)$ & Distribution over prototypes. \\
+Action ($A_t$) & Batch of assays $A_t\subseteq U_t$ & Direct equivalence. \\
+Observation ($\omega_t$) & Outcomes $\{y_{\star,j}\}_{j\in A_t}$ & New evidence. \\
+Observation model & Likelihood $p(\omega_t\mid Z=i,A_t)$ & Similarity kernel. \\
+Belief update & Recalculation of $w_i(s_{t+1})$ & Principled Bayesian update. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Convergence considerations}
+\label{esi:convergence}
+Traditional Bayesian RL (e.g.\ PSRL) provides $\tilde O(\sqrt{SAT})$ regret and PAC-style convergence via posterior concentration on the true MDP. IBMDP's guarantees are more limited: MCTS-DPW retains asymptotic convergence for a fixed model; for the synthetic linear model we prove (Section~\ref{esi:consistency}) that the similarity variance estimator is consistent under a growing-bandwidth condition, which the fixed $\lambda_w=1.0$ used here does not satisfy (so results do not rely on it); and empirically the ensemble tracks the trial-specific optimum (91\% vs.\ 35\%; McNemar $p<10^{-3}$). IBMDP cannot provide formal regret or PAC bounds or recover the true $P(s'|s,a)$, since approximation error is bounded by data coverage rather than convergence to true dynamics. Under sufficient coverage, an appropriate metric, and regularity conditions, $\|\pi_{\text{IBMDP}}-\pi^\ast_{\text{empirical}}\|_\infty\xrightarrow{P}0$ as $n_{\text{itr}},N_e\to\infty$, with the gap to the true optimum set by data quality.
+
+% =====================================================================
+\section{Implementation and algorithmic details}
+\label{esi:impl}
+% =====================================================================
+\subsection{Hyperparameter selection}
+Values pertain to the CNS case study ($|\mathcal{D}|=220$, $d=6$) unless noted; the synthetic benchmark uses the configuration in Section~\ref{esi:synthetic}.
+
+\paragraph{Similarity model.}
+From $\lambda_w=\beta/2$, the standard posterior gives $\lambda_w=0.5$; testing $[0.5,2.0]$ we chose $\lambda_w=1.0$ (tempered $\beta=2.0$)---local enough to favour truly similar compounds yet broad enough to draw robust support. Feature weights were uniform ($\lambda_k=1.0$), lacking prior information on relative feature reliability.
+
+\paragraph{Ensemble and planner.}
+$N_e=50$ (tested $20$--$100$; stable MLASP without excessive cost; Fig.~\ref{esi:ensemble-hist}), $n_{\text{itr}}=20{,}000$ (recommendations stabilized here), $c=5.0$.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.8\linewidth]{figs/figure3_improved_v2.png}
+\caption{Histogram of actions proposed across $N_e=50$ runs for a state with $H(s)=0.2$ and $\tau=0.9$; the most frequent action is selected for the MLASP.}
+\label{esi:ensemble-hist}
+\end{figure}
+
+\paragraph{Problem constraints.}
+$\epsilon=0.10$ (initial uncertainty $0.2$--$0.6$, so a two- to six-fold reduction), $\tau\in\{0.6,0.9\}$ ($0.6$ permits cheaper exploratory plans; $0.9$ enforces a more conservative, costlier policy; Fig.~\ref{esi:tau-mlasp}).
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{figs/figure4_improved.png}
+\caption{MLASP paths for one compound under $\tau=0.6$ (blue) and $\tau=0.9$ (red); the stricter constraint forces a costlier sequence, illustrating the cost--confidence trade-off.}
+\label{esi:tau-mlasp}
+\end{figure}
+
+\subsection{Computational complexity}
+Worst case $O(N_e\cdot n_{\text{itr}}\cdot\min(b^H,n_{\text{itr}})\cdot|\mathcal{D}|\cdot d)$, dominated per iteration by the $O(|\mathcal{D}|\cdot d)$ similarity computation at each node expansion; progressive widening and UCT keep effective expansions far below the worst case. Exact POMDP solvers are intractable and discretized value iteration infeasible for continuous assays, whereas IBMDP's sampling avoids explicit enumeration. In our setup one compound's policy took $\sim$1 hour on an Apple M1 Pro (16 GB); complexity scales linearly in $|\mathcal{D}|$, $d$, $N_e$.
+
+% =====================================================================
+\section{Positioning relative to standard RL frameworks}
+\label{esi:positioning}
+% =====================================================================
+IBMDP operates where only a static database of historical outcomes exists---no simulator, no $(s,a,s')$ tuples, no logged decision trajectories (Table~\ref{esi:distinctions}). The aim here is not to claim other methods are inferior, but to state precisely why a like-for-like empirical comparison is unavailable, motivating the computable-optimum benchmark of Section~\ref{esi:synthetic}.
+
+\begin{table}[h!]
+\centering
+\caption{Structural distinctions between IBMDP and traditional RL frameworks.}
+\label{esi:distinctions}
+\vspace{4pt}\footnotesize
+\begin{tabularx}{\textwidth}{lYY}
+\toprule
+\textbf{Aspect} & \textbf{Traditional frameworks} & \textbf{IBMDP} \\
+\midrule
+Data requirements & $(s,a,s')$ tuples or simulator & Static historical outcomes only \\
+Transition model & Learned explicit $P(s'|s,a)$ & Implicit via similarity sampling \\
+Belief representation & Explicit probability distributions & Similarity weights $w_i(s_t)$ \\
+Planning method & Single policy or parametric & Ensemble MCTS with majority voting \\
+Constraints & Cumulative: $\sum_t c_t \le C$ & State-based: $H(s_T)\le\epsilon$, $L(s_t)\ge\tau$ \\
+Action space & Parameter optimization & Combinatorial assay selection \\
+Action effect & Changes underlying state & Reveals fixed properties \\
+Correlation handling & Requires explicit modelling & Preserved empirically via sampling \\
+Objective & Single-reward maximization & Multi-objective optimization \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Model-based and kernel-based RL learn $P(s'|s,a)$ from $(s,a,s')$ tuples and use similarity mainly for value approximation; IBMDP instead makes similarity the basis of a generative process, sampling entire outcome profiles and preserving cross-assay dependencies. Bayesian RL and Bayesian optimization maintain explicit posteriors and either sample complete MDPs or optimize myopically; IBMDP performs Bayesian case-based generation and multi-horizon planning that jointly weighs cost, time, and target-attainment via the interpretable functionals $H(s_t)$ and $L(s_t)$. Offline RL (e.g.\ Conservative Q-Learning, Decision Transformer) requires trajectory data $(s_t,a_t,r_t,s_{t+1})$; assay databases contain only static profiles $\{(x_i,\mathbf{y}_i)\}$, with no recorded order, intermediate states, or reward signals. Adapting any of these to the static-database setting would amount to constructing new algorithms; we therefore benchmark against a computable optimum and isolate the contribution of ensemble planning via the deterministic VI-Sim variant.
+
+% =====================================================================
+\section{Synthetic benchmark}
+\label{esi:synthetic}
+% =====================================================================
+Here the true conditional variance---hence a theoretically optimal policy---is computable, giving ground truth. We compare VI-Theo (exact dynamics), VI-Sim (similarity-based, deterministic), and IBMDP (similarity-based, stochastic ensemble). For convenience we write the state as $s=(x_\star,\mathcal{M})$, equivalent to the main-text $s_t=(x_\star,\{y_{\star,j}\}_{j\in M_t})$.
+
+\subsection{Data-generating model and instantiation}
+\label{esi:synthetic-model}
+Fix $N,M$. Draw $y_{i,a}\sim\mathcal{TN}(\mu_a,\sigma_a;a_a,b_a)$ independently; with coefficients $\beta$ and noise $\epsilon_i\sim\mathcal{TN}(\mu_\epsilon,\sigma_\epsilon;a_\epsilon,b_\epsilon)$, the target is $g_i=\beta^\top\mathbf{y}_i+\epsilon_i$. Targets $G=\{g_i\}$ are never used in any distance/weight. With $\Sigma=\mathrm{diag}(\sigma_1^2,\dots,\sigma_M^2)$, $\mathrm{Var}(g)=\beta^\top\Sigma\beta+\sigma_\epsilon^2$, and partitioning into measured $\mathcal{M}$ / unmeasured $\mathcal{U}$,
+\begin{align}
+\mathrm{Var}(g\mid\mathbf{y}_\mathcal{M})
+&=\mathrm{Var}(\beta_\mathcal{U}^\top\mathbf{y}_\mathcal{U}+\epsilon)
+=\beta_\mathcal{U}^\top\Sigma_\mathcal{U}\beta_\mathcal{U}+\sigma_\epsilon^2,
+\end{align}
+central to VI-Theo. \emph{Instantiation:} $M=6$, $N=200$; $\mu_a=50a/6$, $\sigma_a=0.3\mu_a$, $(a_a,b_a)=(0,2\mu_a)$; $\epsilon\sim\mathcal{TN}(0,5;-10,10)$; all six features genuinely informative.
+
+\paragraph{Per-iteration randomized coefficients.}
+For $t=1,\dots,100$ we draw $\beta^{(t)}\ge0$ with $\sum_a\beta^{(t)}_a=1$. Because the products $\beta^{(t)2}_a\sigma_a^2$ change per trial, VI-Theo's optimal first assay varies: feature 6 in 40 trials, feature 5 in 31, feature 4 in 24, feature 3 in 5. VI-Theo and VI-Sim use the realistic non-uniform costs of Section~\ref{esi:vi-theo} ($c_1{=}1.0,\dots,c_6{=}2.2$); IBMDP uses flat unit cost ($c_a=1.0$) and is scored only on recovering VI-Theo's ground-truth optimal feature, testing informativeness rather than cost-ranking replication. IBMDP is read at the reachable uncertainty-threshold band; VI-Sim is scored by the same set-membership rule (coinciding with equality, as it returns singletons).
+
+\paragraph{Reproducibility \& configuration.}
+Per trial $t$: seed $=1000+t$; draw $\beta^{(t)}$, then $\{\mathbf{y}_i\},\{\epsilon_i\}$; set $g_i$; store $\mathcal{D},G,I_g$; compute all three planners' recommendations and score by membership of VI-Theo's optimum. Each trial: $N_e=30$, $n_{\text{itr}}=1{,}000$, depth 6, $c=20.0$, $\tau=0.9$.
+
+\subsection{Theoretical baseline (VI-Theo)}
+\label{esi:vi-theo}
+State $\mathcal{M}\subseteq\{1,\dots,6\}$; action space $A(\mathcal{M})=\mathcal{P}(\{1,\dots,6\}\setminus\mathcal{M})$; deterministic transitions $\mathcal{M}\gets\mathcal{M}\cup a$. Features 1,2 are pre-measured priors ($\mathcal{M}_0=\{1,2\}$), identical for all planners, so the first decision is over $\{3,4,5,6\}$ and features 1,2 never appear among recovered first actions (Table~\ref{esi:trial-table}). The exact reduction from measuring $a\subseteq\mathcal{U}$ is
+\[
+\Delta\sigma_a^2=\beta_\mathcal{U}^\top\Sigma_\mathcal{U}\beta_\mathcal{U}-\beta_{\mathcal{U}\setminus a}^\top\Sigma_{\mathcal{U}\setminus a}\beta_{\mathcal{U}\setminus a}=\sum_{k\in a}\beta_k^2\sigma_k^2
+\]
+(diagonal $\Sigma$). With $c_1=1.0,c_2=1.2,c_3=1.5,c_4=1.8,c_5=2.0,c_6=2.2$, batch cost $c_a=\sum_{k\in a}c_k$, the reward is the log-ratio
+\[
+R(\mathcal{M},a)=\log\!\Big(1+\tfrac{\Delta\sigma_a^2}{\sigma_{\text{cond}}^2(\mathcal{M})}\Big)-\log\!\Big(\tfrac{c_a}{\sum_k c_k}\Big),
+\]
+additive across steps, so the Bellman recursion $V(\mathcal{M})=\max_{a}\{R(\mathcal{M},a)+\gamma V(\mathcal{M}\cup a)\}$ ($\gamma=0.95$, $V(\{1,\dots,6\})=0$, tolerance $10^{-6}$) gives the exact optimum $\pi_{\text{Theo}}$.
+
+\subsection{Deterministic similarity-based VI (VI-Sim)}
+\label{esi:vi-sim}
+VI-Sim uses the same similarity estimation as IBMDP but plans deterministically. With $w_i(s)=\exp\{-\lambda_w d(s,D_i)\}/\sum_j\exp\{-\lambda_w d(s,D_j)\}$ and $d$ as in the main text, renormalizing over $I_g$ gives $\widehat{\sigma}_{\text{cond}}^2(\mathcal{M})=\sum_{i\in I_g}\tilde w_i(s)(g_i-\bar g(s))^2$; substituting $\Delta\widehat{\sigma}^2_a$ into VI-Theo's log-ratio reward and applying the same recursion yields $\pi_{\text{Sim}}$.
+
+\subsection{IBMDP posterior-predictive planning}
+\label{esi:ibmdp-details}
+With $p(y_a\mid Z=i,a)\propto\exp(-\lambda_a(y_a-y_{i,a})^2/2\sigma_a^2)$ and batch conditional independence, the tempered posterior $w_i(s_t)$ updates multiplicatively on measuring $a_t$: $w_i(s_{t+1})\propto w_i(s_t)\,p(y_{a_t}\mid Z=i,a_t)^{2\lambda_w}$ ($\lambda_w=\beta/2$). The posterior predictive $P(s_{t+1}\mid s_t,A_t)=\sum_i w_i(s_t)\,\delta(\cdot)$ is realized by sampling one case and copying its batch outcomes, preserving cross-assay correlation. Rollouts accrue step cost, penalize $L(s)<\tau$, and stop at $H(s)\le\epsilon$ or horizon $T$; $N_e$ trees plus majority voting give the MLASP with Top-1/Top-2 per step.
+
+\subsection{Illustrative example: weight evolution}
+\label{esi:weight-example}
+Three records at $\{0,1,2\}$, $\sigma^2=1$, $\lambda_w=1$, candidate $1.1$: raw $w=(0.297,0.990,0.445)$, normalized $\tilde w=(0.171,0.571,0.257)$. After the state moves to $1.6$: raw $w=(0.077,0.697,0.852)$, normalized $\tilde w=(0.047,0.429,0.524)$---the posterior shifts toward the record at $2$ as evidence moves right.
+
+\subsection{Consistency of VI-Sim's variance estimator}
+\label{esi:consistency}
+\textbf{Theorem (consistency under a growing-bandwidth regime).} Under the synthetic linear model with independent features and assumptions (A1)--(A5), if $\lambda_w=\lambda_w(N)\to\infty$ at a rate satisfying the standard Nadaraya--Watson conditions (the effective neighbourhood localizes around the candidate's measured profile while $N_{\text{eff}}(s)=(\sum_{i\in I_g}\tilde w_i(s)^2)^{-1}\to\infty$), then $\widehat{\sigma}_{\text{cond}}^2(\mathcal{M})\xrightarrow{P}\sigma_{\text{cond}}^2(\mathcal{M})$ as $N\to\infty$. Assumptions: (A1) features independent across $a$, i.i.d.\ across $i$, finite $\sigma_a^2$; (A2) noise independent of features, finite $\sigma_\epsilon^2$; (A3) $w_i(s)$ depends only on measured assays and the candidate's values there; (A4) $\tilde w_i(s)$ over $I_g$ is a probability vector; (A5) $|I_g|\to\infty$.
+
+\medskip
+% ---------------------------------------------------------------------
+% PASTE-IN SLOT (a): FULL STEP-BY-STEP PROOF.
+% Paste Steps 1-4 + the kernel-concentration argument from arXiv.tex
+% (lines ~1013-1110) here; relabel any \eqref to S-numbering.
+% ---------------------------------------------------------------------
+\noindent\emph{[Full proof --- paste Steps 1--4 and the kernel-concentration argument from \texttt{arXiv.tex} here, relabelling equations to S-form.]}
+
+\medskip
+\noindent In brief: decompose $g_i=\beta_\mathcal{M}^\top\mathbf{y}_{i,\mathcal{M}}+z_i$ with $z_i=\beta_\mathcal{U}^\top\mathbf{y}_{i,\mathcal{U}}+\epsilon_i$; independence gives $\mathbb{E}(z_i\mid\mathbf{y}_{i,\mathcal{M}})=0$ and $\mathrm{Var}(z_i\mid\mathbf{y}_{i,\mathcal{M}})=\beta_\mathcal{U}^\top\Sigma_\mathcal{U}\beta_\mathcal{U}+\sigma_\epsilon^2$, so
+\[
+\mathbb{E}\big[\widehat{\sigma}_{\text{cond}}^2(\mathcal{M})\mid\{\mathbf{y}_{i,\mathcal{M}}\}\big]
+=\underbrace{\sum_{i\in I_g}\tilde w_i(s)\big(\beta_\mathcal{M}^\top\mathbf{y}_{i,\mathcal{M}}-\bar y_{\mathcal{M},w}\big)^2}_{\text{measured-part dispersion}}+\mathrm{Var}(z_i)\big(1-\textstyle\sum_i\tilde w_i(s)^2\big).
+\]
+Under the growing-bandwidth condition the noise factor $1-N_{\text{eff}}^{-1}\to1$ and the measured-part dispersion vanishes as weights localize (Nadaraya--Watson), giving $\widehat{\sigma}_{\text{cond}}^2\xrightarrow{P}\mathrm{Var}(z_i)=\sigma_{\text{cond}}^2(\mathcal{M})$.
+
+\paragraph{Remark (fixed-bandwidth bias).}
+The fixed $\lambda_w=1.0$ used here does not satisfy the condition: the dispersion converges to a positive $B(\lambda_w)>0$, so $\widehat{\sigma}_{\text{cond}}^2\xrightarrow{P}\sigma_{\text{cond}}^2+B(\lambda_w)$. In the single-feature unit-variance Gaussian case $B(\lambda_w)=\tfrac{1}{1+2\lambda_w}$, i.e.\ $\tfrac13\approx0.33$ at $\lambda_w=1.0$. This is a known theory--practice gap, not a defect: the empirical comparisons are descriptive and do not rely on consistency, and the bias is shared across states and largely cancels in action rankings; ensembling further mitigates finite-sample bias/variance.
+
+\subsection{Protocol, metrics, and results}
+\label{esi:synthetic-results}
+For each of 100 trials we compute VI-Theo's optimal first action, VI-Sim's action, and IBMDP's Top-1/Top-2 batches, and report set-membership matches (T1: optimum in Top-1; T2: optimum in Top-1$\cup$Top-2; Sim: optimum in VI-Sim's set, coinciding with equality). VI-Theo's optimum lies in IBMDP's Top-1 in 91 trials (91.0\%; CI [83.8, 95.2]), Top-2 in 95 (95.0\%; [88.8, 97.8]), and matches VI-Sim in 35 (35.0\%; [26.4, 44.7]). IBMDP's Top-1 takes 10 distinct values across trials. Paired McNemar (IBMDP Top-1 vs.\ VI-Sim): $b=59$, $c=3$, $\chi^2_{\text{cc}}=48.79$, $p\approx2.9\times10^{-12}$ (Table~\ref{esi:alignment}). The ensemble adaptively tracks the per-trial optimum and outperforms the deterministic baseline on this benchmark; we scope this to the present generator and do not claim universal superiority.
+
+\begin{table}[h!]
+\centering
+\caption{Policy alignment with VI-Theo over 100 trials (Wilson 95\% CIs). Both methods scored by the same set-membership rule; McNemar $b=59$, $c=3$, $\chi^2_{\text{cc}}=48.79$, $p\approx2.9\times10^{-12}$.}
+\label{esi:alignment}
+\vspace{4pt}\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Method & Matches & Match Rate (\%) & 95\% CI\\
+\midrule
+IBMDP Top-1 (membership) & 91 & 91.0 & [83.8, 95.2]\\
+IBMDP Top-2 (membership) & 95 & 95.0 & [88.8, 97.8]\\
+VI-Sim (membership)      & 35 & 35.0 & [26.4, 44.7]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------
+% PASTE-IN SLOT (b): 100-ROW TRIAL-BY-TRIAL TABLE.
+% Paste your Table 7 (arXiv.tex lines ~1157-1281) here, relabelled as
+% Table S7 with columns: Iter | VI-Theo | IBMDP Top-1 | T1 | IBMDP Top-2
+% | T2 | VI-Sim | Sim. Set its \label to esi:trial-table.
+% ---------------------------------------------------------------------
+\begin{table}[h!]
+\centering
+\caption{Trial-wise comparison of VI-Theo vs.\ IBMDP and VI-Sim (100 trials). \emph{[Paste the full 100-row table from \texttt{arXiv.tex} Table 7 here.]}}
+\label{esi:trial-table}
+\end{table}
+
+% =====================================================================
+\section{Benchmark with a public dataset}
+\label{esi:public}
+% =====================================================================
+We reuse a public pharmacokinetics dataset (rat, dog, human clearance plus QSAR predictors)\cite{yang2025qcomp} to stress-test IBMDP under large cost differentials (Table~\ref{esi:high-cost}). The planner may propose at most two assays per step, the human-clearance assay can be scheduled in any batch, and the goal is to finish with human clearance $>1.0$ mL/min/kg while minimizing spend.
+
+\begin{table}[h!]
+\centering
+\caption{Assay cost structure for the high-cost differential experiment.}
+\label{esi:high-cost}
+\vspace{4pt}
+\begin{tabular}{lcc}
+\hline
+\textbf{Assay} & \textbf{Cost (\$)} & \textbf{Relative cost} \\
+\hline
+Rat clearance & 400 & 1.0$\times$ \\
+Dog clearance & 800 & 2.0$\times$ \\
+Human clearance & 4{,}000 & 10.0$\times$ \\
+\hline
+\end{tabular}
+\end{table}
+
+Every episode starts unmeasured ($s_0=\{\text{CL}^{\text{pred}}_{\text{rat}},\text{CL}^{\text{pred}}_{\text{dog}},\text{CL}^{\text{pred}}_{\text{human}}\}$), so the solver can pick any eligible batch; the ensemble (30 runs, $c=5.0$, 5{,}000 iterations, $\tau\in\{0.6,0.9\}$) produces an MLASP by majority vote. This is a deliberate sanity check, not a headline result: because the operational target \emph{is} the human-clearance assay, directly measuring it is trivially the most informative action, so a planner that goes straight for it behaves as expected rather than discovering a cheap-proxy strategy. Consistent with this, IBMDP prioritizes human clearance in the first batch in 29/30 compounds and picks a proxy-only first batch in only 1/30. At both thresholds the singleton $\{\text{human}\}$ batch dominates (23/30 at $\tau=0.6$, 24/30 at $\tau=0.9$), and the mean first-batch cost is $\approx\$4{,}027$ (range \$400--\$4{,}800), consistent with acquiring the \$4{,}000 assay in nearly every case (Table~\ref{esi:adme-first}). We report this only as confirmation that IBMDP acquires the decisive, most-informative assay when its information value dominates cost---not as a demonstration of cost savings.
+
+\begin{table}[h!]
+\centering
+\caption{First assay batch selected by the IBMDP ensemble (30 runs) across 30 compounds, by majority vote, per goal-likelihood floor $\tau$. ``Human in first batch'' counts any first batch containing human clearance; ``Proxy-only'' counts rat/dog with no human.}
+\label{esi:adme-first}
+\vspace{4pt}
+\begin{tabular}{lcc}
+\hline
+\textbf{First action set} & \textbf{Count} ($\tau=0.6$) & \textbf{Count} ($\tau=0.9$) \\
+\hline
+$\{\text{human}\}$ & 23 & 24 \\
+$\{\text{dog},\text{human}\}$ & 5 & 4 \\
+$\{\text{rat},\text{human}\}$ & 1 & 1 \\
+$\{\text{rat}\}$ & 1 & 0 \\
+$\{\text{dog},\text{rat}\}$ & 0 & 1 \\
+\hline
+Human in first batch & 29 / 30 & 29 / 30 \\
+Proxy-only first batch & 1 / 30 & 1 / 30 \\
+Mean first-batch cost & \multicolumn{2}{c}{$\approx\$4{,}027$ (range \$400--\$4{,}800)} \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{figs/adme_tau_comparison.png}
+\caption{ADME clearance optimization under two goal-likelihood thresholds ($\tau=0.6$, $\tau=0.9$) for a representative compound from the public PK dataset. Pareto-optimal trade-offs between total spend (rat + dog + human) and terminal uncertainty $H(s_T)$ across 30 runs; tighter likelihood requirements drive higher spend for lower uncertainty. The two settings give broadly consistent frontiers, and the MLASP for each is marked. $\tau$ (indexing the curves) is distinct from the terminal-uncertainty tolerance $\epsilon$ swept along the frontier: lenient $\epsilon$ favours cheap rat/dog assays, while $H(s_T)\le0.10$ eventually demands the $10\times$-cost human assay. After the first batch, the policy updates the belief and recomputes, so the figure captures the initial decision while the full policy remains adaptive.}
+\label{esi:adme-pareto}
+\end{figure}
+
+% =====================================================================
+\section{Global notation reference}
+\label{esi:notation}
+% =====================================================================
+\begin{table}[h!]
+\centering
+\caption{Notation used across the manuscript and ESI.}
+\label{esi:global-notation}
+\vspace{4pt}
+\begin{tabularx}{\textwidth}{L{0.25\textwidth}Y}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Sets \& indices}}\\ \cmidrule(lr){1-2}
+$N, M$ & Number of historical compounds and total available assays. \\
+$X=\{x_i\}_{i=1}^N$ & Set of $N$ historical compounds with fixed representations. \\
+$\mathcal{A}=\{a_1,\dots,a_M\}$ & Set of $M$ available assays. \\
+$\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N$ & Historical dataset of compounds and assay-outcome vectors. \\
+$i,j,k,t$ & Indices for historical case, assay, feature, decision step. \\
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Candidate compound \& state}}\\ \cmidrule(lr){1-2}
+$x_\star$ & The candidate compound being planned for. \\
+$s_t=(x_\star,\{y_{\star,j}\}_{j\in M_t})$ & State at step $t$: candidate plus outcomes measured so far. \\
+$M_t\subseteq\mathcal{A}$ & Measured assays for $x_\star$ up to step $t$. \\
+$U_t=\mathcal{A}\setminus M_t$ & Unmeasured assays for $x_\star$ at step $t$. \\
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Actions, costs \& policy}}\\ \cmidrule(lr){1-2}
+$\mathcal{A}_t=\mathcal{P}_{\le m}(U_t)\cup\{\mathrm{eox}\}$ & Action set: batches of up to $m$ unmeasured assays, plus stop. \\
+$m$ & Maximum assays run in parallel per step. \\
+$A_t\in\mathcal{A}_t$ & Action (batch of assays) chosen at step $t$. \\
+$c(s_t,A_t)\in\mathbb{R}^q_{\ge0}$ & Vector of $q$ resource costs for action $A_t$. \\
+$\boldsymbol{\rho}\in\mathbb{R}^q_{\ge0}$ & User weights trading off cost types. \\
+$R(s_t,A_t)$ & Step reward: $-\boldsymbol{\rho}^{\mathsf T}c(s_t,A_t)$ for assays, $0$ for $\mathrm{eox}$. \\
+$\pi,\pi^\star$ & A policy and the optimal policy. \\
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Similarity model \& target functionals}}\\ \cmidrule(lr){1-2}
+$g$ & Primary scalar target (e.g.\ an \emph{in vivo} endpoint). \\
+$G=\{g_i\}, I_g$ & Historical target values and their availability index set. \\
+$d(s_t,D_i)$ & Variance-normalized distance between state and case $i$. \\
+$w_i(s_t)$ & Similarity weight of case $i$ given state $s_t$. \\
+$\tilde w_i(s_t)$ & $w_i(s_t)$ renormalized over $I_g$. \\
+$H(s_t)$ & State uncertainty: weighted variance of $g$. \\
+$L(s_t)$ & Goal likelihood: weighted probability $g$ is in the desirable range. \\
+$\mathbf{1}[\cdot]$ & Indicator function. \\
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Hyperparameters \& constraints}}\\ \cmidrule(lr){1-2}
+$\lambda_w,\lambda_k$ & Global similarity bandwidth and per-feature weights. \\
+$\epsilon,\tau$ & Max terminal uncertainty and min goal likelihood. \\
+$\gamma,T$ & Discount factor and maximum horizon. \\
+$N_e,n_{\text{itr}}$ & Ensemble size and MCTS iterations per run. \\
+\addlinespace[3pt]\multicolumn{2}{l}{\textbf{Algorithm components}}\\ \cmidrule(lr){1-2}
+MCTS-DPW & Monte Carlo Tree Search with Double Progressive Widening. \\
+MLASP & Maximum-Likelihood Action-Sets Path from ensemble voting. \\
+$\mathrm{eox}$ & End-of-experiment (stop) action. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---- Local bibliography (RSC merges SI refs into the main list at typesetting) ----
+\bibliographystyle{unsrtnat}
+\bibliography{IB-MDP_paper}
+
+\end{document}

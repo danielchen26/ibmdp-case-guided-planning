@@ -1,0 +1,185 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage{bm}
+\usepackage{hyperref}
+
+\begin{document}
+
+\section{Information Gain Calculation in Sequential Feature Selection}
+
+\subsection{Overview}
+
+In sequential experimental design, \textbf{information gain} quantifies the expected reduction in uncertainty about a target variable $y$ after measuring an additional feature $x_i$. This metric guides the selection of the next feature to measure in order to maximize the efficiency of the experimental process.
+
+\subsection{Mathematical Formulation}
+
+Consider:
+\begin{itemize}
+    \item A set of $n$ features: $\mathbf{x} = (x_1, x_2, \dots, x_n)$.
+    \item A target variable: $y$.
+    \item Current state $S$: the set of indices of features that have been measured.
+    \item Unmeasured features: $U = \{1, 2, \dots, n\} \setminus S$.
+\end{itemize}
+
+Our goal is to calculate the information gain $IG(x_i \mid S)$ for measuring feature $x_i$, given the current state $S$.
+
+\subsection{Current Uncertainty}
+
+The current uncertainty in predicting $y$ given the measured features $S$ is quantified by the variance:
+\begin{equation}
+    \sigma^2(S) = \operatorname{Var}(y \mid \mathbf{x}_S)
+\end{equation}
+where $\mathbf{x}_S$ denotes the measured feature values.
+
+\subsection{Uncertainty After Measuring Feature $x_i$}
+
+After measuring feature $x_i$, the uncertainty becomes:
+\begin{equation}
+    \sigma^2(S \cup \{i\}) = \operatorname{Var}(y \mid \mathbf{x}_{S \cup \{i\}})
+\end{equation}
+
+\subsection{Information Gain Definition}
+
+The \textbf{information gain} from measuring feature $x_i$ is the expected reduction in uncertainty:
+\begin{equation}
+    IG(x_i \mid S) = \sigma^2(S) - \mathbb{E}_{x_i}[\sigma^2(S \cup \{i\})]
+\end{equation}
+where $\mathbb{E}_{x_i}$ denotes the expectation over the possible values of $x_i$.
+
+\subsection{Monte Carlo Estimation}
+
+Exact computation of $\mathbb{E}_{x_i}[\sigma^2(S \cup \{i\})]$ can be intractable for complex models. Therefore, we use Monte Carlo sampling to approximate it:
+\begin{equation}
+    \mathbb{E}_{x_i}[\sigma^2(S \cup \{i\})] \approx \frac{1}{M} \sum_{m=1}^M \sigma^2(S \cup \{i\}, x_i^{(m)})
+\end{equation}
+where:
+\begin{itemize}
+    \item $M$ is the number of Monte Carlo samples.
+    \item $x_i^{(m)}$ is the $m$-th sampled value of feature $x_i$ from similarity-based weight distribution.
+\end{itemize}
+
+Thus, the information gain is approximated as:
+\begin{equation}
+    IG(x_i \mid S) \approx \sigma^2(S) - \frac{1}{M} \sum_{m=1}^M \sigma^2(S \cup \{i\}, x_i^{(m)})
+\end{equation}
+
+% \subsection{Weighted Variance}
+
+% To account for the proportion of unmeasured features, we define a \textbf{weighted variance}:
+% \begin{equation}
+%     \sigma_w^2(S) = w(S) \cdot \sigma^2(S)
+% \end{equation}
+% where the weight $w(S)$ is:
+% \begin{equation}
+%     w(S) = \frac{|U|}{n}
+% \end{equation}
+% with $|U|$ being the number of unmeasured features.
+
+\subsection{Information Gain with Weighted Variance}
+
+Using the weighted variance, the information gain becomes:
+\begin{equation}
+    IG(x_i \mid S) = \sigma_w^2(S) - \mathbb{E}_{x_i}[\sigma_w^2(S \cup \{i\})]
+\end{equation}
+
+\subsection{Step-by-Step Calculation}
+
+\begin{enumerate}
+    \item \textbf{Calculate Current Weighted Variance}:
+    \begin{equation}
+        \sigma_w^2(S) = \frac{|U|}{n} \cdot \operatorname{Var}(y \mid \mathbf{x}_S)
+    \end{equation}
+    \item \textbf{Sample Possible Values of $x_i$}:
+    \begin{itemize}
+        \item For $m = 1$ to $M$:
+        \begin{enumerate}
+            \item Sample $x_i^{(m)}$ from the distribution of $x_i$.
+            \item Calculate the variance $\sigma^2(S \cup \{i\}, x_i^{(m)}) = \operatorname{Var}(y \mid \mathbf{x}_S, x_i^{(m)})$.
+            \item Compute the weighted variance:
+            \begin{equation}
+                \sigma_w^2(S \cup \{i\}, x_i^{(m)}) = \frac{|U| - 1}{n} \cdot \sigma^2(S \cup \{i\}, x_i^{(m)})
+            \end{equation}
+        \end{enumerate}
+    \end{itemize}
+    \item \textbf{Estimate Expected Weighted Variance After Measurement}:
+    \begin{equation}
+        \mathbb{E}_{x_i}[\sigma_w^2(S \cup \{i\})] \approx \frac{1}{M} \sum_{m=1}^M \sigma_w^2(S \cup \{i\}, x_i^{(m)})
+    \end{equation}
+    \item \textbf{Compute Information Gain}:
+    \begin{equation}
+        IG(x_i \mid S) = \sigma_w^2(S) - \mathbb{E}_{x_i}[\sigma_w^2(S \cup \{i\})]
+    \end{equation}
+\end{enumerate}
+
+\subsection{Example Calculation}
+
+Assume:
+\begin{itemize}
+    \item Total features: $n = 5$.
+    \item Measured features: $S = \{2, 4\}$.
+    \item Unmeasured features: $U = \{1, 3, 5\}$.
+    \item Current variance: $\operatorname{Var}(y \mid \mathbf{x}_S) = 1.0$.
+    \item Number of samples: $M = 10$.
+\end{itemize}
+
+\paragraph{Step 1: Calculate Current Weighted Variance}
+\begin{equation}
+    w(S) = \frac{|U|}{n} = \frac{3}{5} = 0.6
+\end{equation}
+\begin{equation}
+    \sigma_w^2(S) = w(S) \cdot \sigma^2(S) = 0.6 \times 1.0 = 0.6
+\end{equation}
+
+\paragraph{Step 2: Sample Values of $x_1$}
+
+For $m = 1$ to $10$:
+\begin{enumerate}
+    \item Sample $x_1^{(m)}$ from the distribution of $x_1$.
+    \item Calculate $\sigma^2(S \cup \{1\}, x_1^{(m)}) = \operatorname{Var}(y \mid \mathbf{x}_S, x_1^{(m)})$.
+    \item Compute:
+    \begin{equation}
+        \sigma_w^2(S \cup \{1\}, x_1^{(m)}) = \frac{2}{5} \cdot \sigma^2(S \cup \{1\}, x_1^{(m)})
+    \end{equation}
+\end{enumerate}
+
+\paragraph{Step 3: Estimate Expected Weighted Variance After Measuring $x_1$}
+
+Assuming the calculated $\sigma_w^2(S \cup \{1\}, x_1^{(m)})$ values are:
+\[
+    \{0.4, 0.42, 0.38, 0.35, 0.41, 0.39, 0.37, 0.36, 0.43, 0.38\}
+\]
+
+\begin{equation}
+    \mathbb{E}_{x_1}[\sigma_w^2(S \cup \{1\})] \approx \frac{1}{10} \sum_{m=1}^{10} \sigma_w^2(S \cup \{1\}, x_1^{(m)}) = \frac{1}{10} \times 3.89 = 0.389
+\end{equation}
+
+\paragraph{Step 4: Compute Information Gain}
+
+\begin{equation}
+    IG(x_1 \mid S) = \sigma_w^2(S) - \mathbb{E}_{x_1}[\sigma_w^2(S \cup \{1\})] = 0.6 - 0.389 = 0.211
+\end{equation}
+
+\subsection{Interpretation}
+
+An information gain of $0.211$ indicates the expected reduction in uncertainty about the target variable $y$ if feature $x_1$ is measured. This value can be compared to the information gains from measuring other unmeasured features ($x_3$, $x_5$) to decide which feature to measure next.
+
+\subsection{Incorporating Measurement Cost}
+
+To consider the cost of measuring features, we define the expected benefit:
+\begin{equation}
+    B(x_i \mid S) = IG(x_i \mid S) - \lambda \cdot \text{Cost}(x_i)
+\end{equation}
+where:
+\begin{itemize}
+    \item $\lambda$ is a scaling factor balancing information gain and cost.
+    \item $\text{Cost}(x_i)$ is the cost associated with measuring feature $x_i$.
+\end{itemize}
+
+\subsection{Selecting the Optimal Action}
+
+The feature with the highest expected benefit $B(x_i \mid S)$ is selected as the optimal next action:
+\begin{equation}
+    A^* = \arg\max_{i \in U} B(x_i \mid S)
+\end{equation}
+
+\end{document}

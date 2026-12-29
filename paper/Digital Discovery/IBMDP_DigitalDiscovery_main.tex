@@ -1,0 +1,379 @@
+% =====================================================================
+%  Case-Guided Sequential Assay Planning in Drug Discovery
+%  MAIN MANUSCRIPT -- reframed for RSC Digital Discovery (Full Paper)
+%
+%  NOTES FOR THE AUTHOR (Sean):
+%  * This version keeps your \cite keys, so your existing IB-MDP_paper.bib
+%    works unchanged. Referencing is now numeric-superscript (Vancouver),
+%    as Digital Discovery requires.
+%  * It still compiles under \documentclass{article} with your existing
+%    figs/ and math_commands.tex. If you prefer the official RSC class,
+%    download the "Royal Society of Chemistry article template" (linked in
+%    the DD author guidelines) and move this body into rsc.cls + rsc.bst;
+%    the section order below already matches RSC house structure.
+%  * All appendices now live in the companion ESI file
+%    (IBMDP_DigitalDiscovery_ESI.tex). In-text pointers use "ESI" and
+%    Section S#, Fig. S#, Table S#, Eqn (S#).
+%  * Every number, table, and figure is carried over from your draft
+%    unchanged; only structure, framing, and referencing style differ.
+% =====================================================================
+
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{times, algorithm, algorithmicx, algpseudocode, xcolor, graphicx, svg, enumitem, longtable, booktabs, amsmath}
+
+% Optional math commands (from your repo)
+\input{math_commands.tex}
+
+\usepackage{authblk}
+% ---- Vancouver / numeric-superscript citations (Digital Discovery house style) ----
+\usepackage[numbers,super,sort&compress]{natbib}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{array,booktabs,tabularx}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{Case-Guided Sequential Assay Planning in Drug Discovery}
+
+\author[1,\thanks{Co-corresponding author: \texttt{tianchi.chen@merck.com}}]{Tianchi Chen}
+\author[2]{Jan Bima}
+\author[1]{Sean L. Wu}
+\author[2]{Otto Ritter}
+\author[3]{Bingjia Yang}
+\author[3,\thanks{Co-corresponding author: \texttt{xiang.yu2@merck.com}}]{Xiang Yu}
+
+\affil[1]{Decision Science, Merck \& Co., Inc., Rahway, NJ, USA}
+\affil[2]{Decision Science, MSD Czech Republic}
+\affil[3]{Pharmacokinetics, Dynamics, Metabolism \& Bioanalytical, Merck \& Co., Inc., Rahway, NJ, USA}
+
+\date{}
+
+% Space-saving commands
+\usepackage{setspace}
+\setstretch{0.98}
+\addtolength{\textfloatsep}{-4pt}
+\addtolength{\intextsep}{-3pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+
+\begin{document}
+\maketitle
+
+% ---------------------------------------------------------------------
+%  ABSTRACT  (RSC: single paragraph, ~50-250 words; states objectives +
+%  key results; emphasises but does not overstate impact.)
+%  CHANGE FROM YOUR DRAFT: added the population-level result (85% below
+%  full panel; 48/59 premature No-Go decisions prevented), which is more
+%  defensible than the "up to 92%" illustrative figure standing alone.
+% ---------------------------------------------------------------------
+\begin{abstract}
+Deciding which experiment to run and when to stop is one of the most consequential and resource-constrained problems in early drug discovery: cheap \emph{in vitro} assays are only weakly predictive, the decisive \emph{in vivo} assay is slow and expensive. A wrong call either discards a viable compound or defers failure to a far costlier downstream stage. We frame this as sequential experimental design and introduce the Implicit Bayesian Markov Decision Process (IBMDP), a model-based reinforcement-learning planner for the common setting in which no simulator and no transition data $(s,a,s')$ exist---only a static database of historical assay outcomes. IBMDP treats similarity-weighted historical analogs as an implicit Bayesian belief that generates plausible assay outcomes and quantifies decision confidence, then plans over it with an ensemble of Monte Carlo Tree Search weighing information gain against cost. On a real-world central nervous system brain-penetration task, when a definitive answer is needed, IBMDP recommends the decisive \emph{in vivo} assay for 48 of the 59 viable compounds a rule-based QSAR heuristic would have rejected outright; when a provisional read suffices, it opens with cheap \emph{in vitro} proxies, a median first batch 85\% below the full confirmatory panel. On a controlled synthetic benchmark with a per-trial computable optimum, IBMDP's ensemble recommendation contains the optimal action far more often than a deterministic value-iteration planner using the same similarity model (91\% vs.\ 35\% Top-1; paired McNemar $p\approx3\times10^{-12}$). IBMDP offers a practical route to sequential experimental design in data-rich but simulator-poor domains.
+\end{abstract}
+
+
+
+% =====================================================================
+\section{Introduction}
+% =====================================================================
+Every drug-discovery campaign is a sequence of Go/No-Go decisions taken under a tight budget of time, money, and material.\citep{paul2010improve, hughes2011principles} A new candidate is characterized through a cascade of assays, each probing a different facet of developability---potency, ADME, safety---and differing sharply in cost and in how decisively it speaks to a compound's fate.\citep{segall2012mpo} Early \emph{in vitro} assays are cheap and fast but only weakly predictive of what matters downstream; the definitive \emph{in vivo} endpoint is slow and expensive but close to conclusive. At each step a team must therefore choose what to measure next, or whether the evidence already justifies a decision. The choice admits three distinct errors, and they carry very different costs: running an assay that proves uninformative wastes resources; issuing a No-Go on a cheap, ambiguous signal can quietly discard a viable compound; and skipping the assay to advance on faith risks a far costlier failure downstream. Getting this sequence right is a genuine planning problem under uncertainty, yet it is one the field still largely navigates with fixed rule-based playbooks and expert intuition---risk-averse and myopic by construction.
+
+At first sight this is exactly the territory of the mature science of sequential decision-making under uncertainty, and it is worth asking why that machinery is not simply applied. The obstacle turns out to be uniform across method families: each presupposes an artefact---a simulator, logged transitions, or an explicit likelihood---that a discovery archive does not contain.
+
+Markov decision processes supply the formal language,\citep{puterman1994markov, alagoz2010markov} and model-based reinforcement learning (RL) plans by first learning the environment's dynamics---but it learns them from transition tuples $(s,a,s')$ or from an interactive simulator.\citep{sutton2018reinforcement, kaiser2019model, moerland2023model} Kernel-based variants come closest to our setting in spirit, yet they use similarity only to smooth a \emph{learned} transition function rather than to stand in for one.\citep{ormoneit2002kernel, kveton2012kernel, xu2007kernel} Bayesian RL maintains a posterior over the parameters of an \emph{assumed} MDP and samples candidate dynamics from it.\citep{ghavamzadeh2015bayesian, osband2013more, agrawal2017posterior} Bayesian optimization and classical Bayesian experimental design optimize a single next query and presuppose an explicit likelihood or simulator,\citep{griffiths2020constrained, gomez2018automatic, shahriari2015taking, chaloner1995bayesian, rainforth2024modern} and implicit-BED relaxes the likelihood only by substituting information-theoretic surrogates or learned policies.\citep{kleinegesse2020bayesian, kleinegesse2021gradient, ivanova2021implicit, blau2022optimizing} Partially observable MDP solvers require both an explicit transition and an observation model;\citep{kaelbling1998planning} constrained MDPs bound \emph{cumulative} cost rather than the terminal confidence a Go/No-Go call demands;\citep{achiam2017constrained} and offline RL, though it forgoes a simulator, still needs logged decision trajectories to learn from.
+
+What a discovery archive records instead is a static table of \emph{endpoint profiles}---which assays each past compound underwent and what they returned---with no memory of the order in which assays were run, the intermediate states, or the decisions that produced them. There is no simulator, no $(s,a,s')$, and no trajectory to learn from. This absence has shaped the field twice over. It explains why RL in biomedicine has concentrated on adjacent problems such as trial design, molecule generation, and synthesis planning,\citep{bennett2013artificial, eghbali2019markov, abbas2007clinical, wang2021multi, bengio2021flow, you2018graph, zhou2019optimization, segler2018planning, coronato2020reinforcement, escandell2014optimization, schneider2020rethinking} leaving the sequencing of assays in early discovery comparatively untouched---and why teams keep reaching for the very heuristics that produce the premature-No-Go error above. It also constrains how any method for this setting can be evaluated: with no simulator and no logged trajectories, no established sequential-decision algorithm can be run head-to-head on the same data. We therefore benchmark against the rule-based practice such a method would replace, and against a computable optimum in a controlled synthetic environment where one exists.
+
+Our starting point is that the property blocking standard RL---a static database with no dynamics---is, in this domain, also an unusually rich asset. Discovery data have strong analog structure: a new candidate's assay outcomes tend to resemble those of structurally and physicochemically similar compounds already on record. That suggests using the archive itself as an implicit environment model. To ask what an assay would likely reveal for a candidate, we draw its outcome from historically similar compounds, weighted by their similarity to the evidence gathered so far. The step that makes this more than a heuristic is that the similarity weighting is precisely a Bayesian posterior over which historical ``prototype'' the candidate most resembles: as each new assay result arrives, the weights are recomputed, sharpening the belief and, with it, every subsequent prediction. The case base thereby becomes a generative, self-updating model of the candidate's likely behaviour---no mechanistic simulator required (Fig.~\ref{fig:scheme}).
+
+We turn this idea into a planner, the \textbf{Implicit Bayesian Markov Decision Process (IBMDP)}, whose design follows directly from the reframe. First, its transition model is implicit and case-based: instead of parameterizing $P(s'\mid s,a)$, IBMDP samples whole assay-outcome profiles from similar historical records, which sidesteps the missing dynamics and, by construction, carries the empirical correlations among assays into every simulated outcome. Second, because the similarity weights are a Bayesian belief, the model is evidence-responsive---re-weighted after every observation, so its dynamics legitimately shift as evidence accumulates rather than staying fixed; we make this precise by showing IBMDP is equivalent to a POMDP whose hidden state indexes the historical prototypes (Section~S1, ESI). Third, IBMDP plans over this model with Monte Carlo Tree Search with Double Progressive Widening (MCTS-DPW),\citep{browne2012survey, couetoux2011continuous} run as an ensemble whose majority vote yields a stable recommendation---the Maximum-Likelihood Action-Sets Path (MLASP)---robust to the stochasticity of both sampling and search.\citep{dietterich2000ensemble, zhou2012ensemble, wiering2008ensemble, osband2016deep, lakshminarayanan2017simple}
+
+Planning is governed by a constrained objective tailored to the Go/No-Go setting. The planner weighs the information a candidate assay would gain against that assay's cost, with the initial belief seeded by QSAR predictions of the assay outcomes.\citep{chen2024performance} Critically, it stops only when uncertainty about the target has fallen low enough to support a decision, and only along trajectories that have remained likely to succeed---conditions on the \emph{state}, not merely a cap on cumulative spend.
+
+Here we develop IBMDP and evaluate it in two complementary settings. On a real-world central nervous system brain-penetration task ($N=220$ compounds under leave-one-out planning), we ask whether case-guided planning changes the early Go/No-Go decision relative to the rule-based QSAR heuristics used in practice; in a controlled synthetic environment with a computable optimal policy, we ask how closely IBMDP's recommendations track the truly optimal assay, and isolate the contribution of ensemble planning from that of the similarity model. Section~\ref{sec:methods} formalizes the problem and the framework, Section~\ref{sec:results} reports both evaluations, and Section~\ref{sec:discussion} discusses the assumptions, limitations, and broader implications of the approach.
+% =====================================================================
+\section{Methods}
+\label{sec:methods}
+% =====================================================================
+% CHANGE FROM YOUR DRAFT: your "Preliminaries", "Implicit Model of
+% Environment Dynamics", and "IBMDP" sections are consolidated here into
+% one Methods section, per RSC structure. The heavy POMDP-equivalence
+% derivation, convergence analysis, full hyperparameter methodology, and
+% complexity analysis move to the ESI (Sections S1-S3).
+
+\subsection{Problem formulation}
+\label{sec:formulation}
+
+\paragraph{Compounds, assays, and historical data.}
+Let $\mathcal{A}=\{a_1,\dots,a_M\}$ be the available assays and $X=\{x_1,\dots,x_N\}$ the historical compounds, each with a fixed molecular representation. For historical compound $x_i$ and assay $a_j$, the observed outcome is $y_{i,j}$. The historical dataset is
+$
+\mathcal{D}=\{(x_i,\mathbf{y}_i)\}_{i=1}^N,
+$
+where $\mathbf{y}_i=(y_{i,1},\dots,y_{i,M})$ collects all assay outcomes for $x_i$. The new candidate for which we plan is $x_\star \equiv x_{N+1}$. We also have per-assay predictors, such as Quantitative Structure--Activity Relationship (QSAR) models $f_j:x\mapsto \hat y_j=f_j(x)$, that can be queried for $x_\star$ during planning.\citep{chen2024performance} A Global Notation Reference is provided in Section~S6 of the ESI.
+
+\paragraph{Target property.}
+Let $g$ be the primary scalar target, such as a definitive \emph{in vivo} endpoint that determines success; historical target values form $G=\{g_i\}_{i=1}^N$. In many applications $g$ coincides with one of the assays, i.e.\ $g_i \equiv y_{i,j}$ for some $j$. To prevent leakage, $G$ is never used in any distance or weight computation during planning. We write $I_g=\{i:\ g_i\ \text{is available}\}$.
+
+\paragraph{State and actions.}
+We formulate planning for $x_\star$ as a finite-horizon MDP with discount $\gamma\in[0,1)$ and horizon $T$. At step $t$ we track the measured-assay set $M_t \subseteq \{1,\dots,M\}$ and the unmeasured set $U_t := \{1,\dots,M\}\setminus M_t$, starting from $M_0=\emptyset$. The state summarizes accumulated knowledge, $s_t=\big(x_\star,\ \{y_{\star,j}\}_{j\in M_t}\big)$. The action set $\mathcal{A}_t = \mathcal{P}_{\le m}(U_t)\cup\{\mathrm{eox}\}$ consists of choosing a batch of up to $m$ unmeasured assays or the terminal stop action \texttt{eox}; the throughput cap $m\le M$ limits parallelism. Executing $A_t\subseteq U_t$ reveals $\{y_{\star,j}\}_{j\in A_t}$ and updates $M_{t+1}=M_t\cup A_t$.
+
+\paragraph{Reward.}
+Each action incurs a resource cost. Let $c_j\in\mathbb{R}_{\ge0}^q$ be the per-assay cost vector; a batch costs $c(s_t,A_t)=\sum_{a_j\in A_t}c_j$. With user weights $\boldsymbol{\rho}\in\mathbb{R}_{\ge0}^q$ trading off resource types,
+\[
+R(s_t, A_t)=
+\begin{cases}
+-\boldsymbol{\rho}^{\mathsf T}c(s_t, A_t), & A_t \in \mathcal{A}_t\setminus\{\mathrm{eox}\},\\
+0, & A_t=\mathrm{eox}.
+\end{cases}
+\]
+
+\paragraph{Uncertainty and goal-likelihood functionals.}
+Using similarity weights $w_i(s_t)$ (defined in Section~\ref{sec:implicit}), we renormalize over compounds with a measured target,
+$
+\tilde w_i(s_t)=w_i(s_t)/\!\sum_{\ell\in I_g} w_\ell(s_t)$ for $i\in I_g,
+$
+noting that when $|I_g|\ll N$ this may underestimate variance by restricting the effective sample size (discussed in Section~\ref{sec:results}). We then define:
+\begin{align}
+H(s_t)&=\sum_{i\in I_g}\tilde w_i(s_t)\,\big(g_i-\bar g(s_t)\big)^2,\quad \bar g(s_t)=\sum_{i\in I_g}\tilde w_i(s_t)\,g_i, \label{eq:state-uncertainty}\\
+L(s_t)&=\sum_{i\in I_g}\tilde w_i(s_t)\,\mathbf{1}[\,g_i\in[g_{\min},g_{\max}]\,], \label{eq:goal-likelihood}
+\end{align}
+where $H(s_t)$ (state-uncertainty) is the weighted variance of $g$, $L(s_t)$ (goal-likelihood) is the weighted probability that $g$ lies in a desirable range $[g_{\min},g_{\max}]$, and $\mathbf{1}[\cdot]$ is the indicator function.
+
+\paragraph{Constrained objective.}
+The optimal policy maximizes expected discounted reward subject to a terminal-confidence and a per-step feasibility constraint:
+\begin{equation}
+\pi^\ast \in \arg\max_{\pi}\ \mathbb{E}_\pi\!\left[\sum_{t=0}^{T}\gamma^t\,R\big(s_t,\pi(s_t)\big)\right]
+\ \text{s.t.}\
+\begin{cases}
+H(s_T)\le \epsilon,\ \epsilon\in(0,1],\\
+L(s_t)\ge \tau,\ \forall t=0,\dots,T-1,
+\end{cases}
+\label{eq:constrained-objective}
+\end{equation}
+where $\epsilon$ is the maximum tolerable terminal uncertainty and $\tau$ the minimum acceptable goal-likelihood at each intermediate step. $L(s_t)\ge\tau$ keeps planning on a viable trajectory; $H(s_T)\le\epsilon$ guarantees a sufficiently confident decision.
+
+\subsection{Implicit case-based transition model}
+\label{sec:implicit}
+The key challenge is modelling the transition $s_t \xrightarrow{A_t} s_{t+1}$ when no simulator exists and only $\mathcal{D}$ is available. We construct an implicit, generative model that uses a similarity metric\citep{bellet2013survey} to dynamically re-weight historical profiles, forming a belief over plausible outcomes for $x_\star$ and propagating uncertainty by sampling from the most relevant historical analogs.
+
+\paragraph{Similarity weights.}
+Each historical record $D_i=(x_i,\mathbf{y}_i)$ receives a weight via a variance-normalized exponential kernel,
+\begin{equation}
+w_i(s_t) = \exp\!\left(-\lambda_w \cdot d(s_t, D_i)\right),
+\qquad
+d(s_t, D_i) = \sum_{k \in \mathcal{K}_t} \lambda_k \frac{(\phi_k(s_t) - \phi_k(D_i))^2}{\sigma_k^2},
+\label{eq:similarity-weight}
+\end{equation}
+where $\mathcal{K}_t$ is the set of features known for $x_\star$ at step $t$ (initial QSAR predictions plus measured assays in $M_t$), $\phi_k(\cdot)$ extracts feature $k$, $\sigma_k^2$ is its empirical variance over $\mathcal{D}$, $\lambda_k$ is a feature weight, and $\lambda_w$ is a global temperature. Variance normalization makes the comparison dimensionless across features.
+
+\paragraph{Sampling-based transition.}
+To simulate $A_t\subseteq U_t$, we draw a historical case $I \sim \mathrm{Categorical}\big(w_1(s_t)/Z,\dots,w_N(s_t)/Z\big)$ with $Z=\sum_{i=1}^N w_i(s_t)$, and reveal $\{y_{\star,j}:=y_{I,j}\}_{j\in A_t}$, augmenting the state to $s_{t+1}=\big(x_\star,\{y_{\star,j}\}_{j\in M_{t+1}}\big)$. Copying outcomes from a single sampled profile preserves the empirical cross-assay correlations of real compounds. The induced transition law is the mixture
+\begin{equation}
+P(s_{t+1} | s_t, A_t) = \sum_{i=1}^{N} \frac{w_i(s_t)}{Z}\, \mathbf{1}[s_{t+1} = s_t \oplus \{(a_j, y_{i,j})\}_{j \in A_t}],
+\label{eq:transition-prob}
+\end{equation}
+where $\oplus$ augments $s_t$ with the new outcomes. The approximation improves with the coverage, similarity metric, and size $N=|\mathcal{D}|$ of the dataset.
+
+\paragraph{Bayesian weight update.}
+After transitioning, weights are recomputed on the augmented state, $w_i(s_{t+1}) = \exp(-\lambda_w \cdot d(s_{t+1}, D_i))$. As derived in Section~S1 of the ESI, this is a principled Bayesian belief update: the framework is equivalent to a POMDP whose hidden state is a latent index over historical cases, the weights $w_i(s_t)$ are the posterior over these ``prototypes,'' and recomputation on new evidence implements Bayes' rule. The update shifts belief toward records most consistent with the accumulated evidence for $x_\star$.
+
+\subsection{The IBMDP planner}
+\label{sec:framework_description}
+IBMDP solves the constrained problem of Eqn~\eqref{eq:constrained-objective} by pairing the implicit transition model with an MCTS planner. Historical data $\mathcal{D}$ drives a similarity module that supplies weights $w_i(s_t)$; these feed an MCTS-DPW planner whose policies are aggregated across an ensemble into a Maximum-Likelihood Action-Sets Path (Algorithm~\ref{alg:Ensemble-IBMDP}). MCTS-DPW is well suited here because it handles the large combinatorial action space $\mathcal{P}_{\le m}(U_t)$.
+
+\begin{algorithm}[h!]
+\footnotesize
+\caption{Ensemble IBMDP}
+\label{alg:Ensemble-IBMDP}
+\begin{algorithmic}[1]
+\Require Initial state $s_0=(x_\star, M_0=\emptyset)$, historical data $\mathcal{D}$, reward $R(s,A)$, functionals $H(s), L(s)$, thresholds $\epsilon, \tau$, horizon $T$, iterations $n_{\text{itr}}$, ensemble size $N_e$.
+\Ensure A Maximum-Likelihood Action-Sets Path (MLASP).
+\State Initialize policy set $\Pi \leftarrow \emptyset$.
+\For{$j = 1$ to $N_e$} \Comment{Ensemble loop}
+    \State Initialize MCTS tree $\mathcal{T}$ with root $s_0$.
+    \For{$i = 1$ to $n_{\text{itr}}$} \Comment{MCTS iterations}
+        \State \textbf{Selection:} traverse $\mathcal{T}$ from $s_0$ via a tree policy (e.g.\ UCB1) to a leaf $s_{leaf}$.
+        \State \textbf{Expansion:} if $H(s_{leaf}) > \epsilon$, take an untried action $A \in \mathcal{A}_t(s_{leaf})$ and add child $s_{new}$.
+        \State \textbf{Simulation:} from $s_{new}$, roll out with a reward-aware heuristic policy to a terminal state or $T$.
+            \State \quad Per transition $(s, A) \to s'$, sample $I \sim \mathrm{Cat}(\{w_k(s)/Z\}_{k=1}^N)$, $Z = \sum_k w_k(s)$, set $s' = s \oplus \{(a_k, y_{I,k})\}_{k \in A}$.
+            \State \quad Return $Q$ is cumulative reward, with a large penalty (e.g.\ $-10^6$) if $L(s) < \tau$ anywhere on the trajectory.
+        \State \textbf{Backpropagation:} update visit counts and values from $s_{new}$ to the root using $Q$.
+    \EndFor
+    \State Extract $\pi_j^*$ from $\mathcal{T}$ (highest-value action per node); $\Pi \leftarrow \Pi \cup \{\pi_j^*\}$.
+\EndFor
+\State Construct MLASP by majority vote over $\Pi$ at each decision step.
+\State \textbf{return} MLASP
+\end{algorithmic}
+\end{algorithm}
+
+At each simulation step the planner evaluates an action $A_t$ by invoking the implicit model: it samples a case $D_I$ from the current weights, draws the outcomes for $A_t$, forms $s_{t+1}$, recomputes $w_i(s_{t+1})$, and evaluates $H(s_{t+1})$ and $L(s_{t+1})$. A state is terminal once $H(s)\le\epsilon$; violating $L(s)<\tau$ incurs the large penalty. Running the planner $N_e$ times and voting yields the MLASP, so the plan is robust rather than an artefact of a single stochastic run.
+
+\paragraph{Settings.}
+For the CNS study we use bandwidth $\lambda_w=1.0$, uniform feature weights $\lambda_k=1.0$, ensemble size $N_e=50$, $n_{\text{itr}}=20{,}000$ iterations, exploration constant $c=5.0$, terminal tolerance $\epsilon=0.10$, and goal-likelihood floor $\tau\in\{0.6,0.9\}$; the synthetic benchmark uses a separately documented, lighter configuration ($N_e=30$, $n_{\text{itr}}=1{,}000$, $c=20.0$). Full selection methodology, sensitivity, and the worst-case complexity $O(N_e\, n_{\text{itr}}\,\min(b^H,n_{\text{itr}})\,|\mathcal{D}|\,d)$ are given in Sections~S2 of the ESI.
+
+% =====================================================================
+\section{Results}
+\label{sec:results}
+% =====================================================================
+We evaluate IBMDP in two parts: a real-world CNS brain-penetration task demonstrating practical resource savings, and a controlled synthetic benchmark with a computable optimum that isolates decision quality. A public-dataset stress test is summarized here and detailed in Section~S5 of the ESI.
+
+\subsection{Real-world case study: brain-penetration assays}
+\label{sec:cns}
+
+\paragraph{Setting and data.}
+The objective is to efficiently determine a compound's brain-penetration potential, which depends on crossing the blood--brain barrier. The decision involves cheap, fast but less informative \emph{in vitro} transporter assays (P-glycoprotein, PgP; Breast Cancer Resistance Protein, BCRP) and a decisive but slow, expensive \emph{in vivo} assay measuring the unbound brain-to-plasma partition coefficient $k_{\text{puu}}$. Our dataset $\mathcal{D}$ comprises $N=220$ compounds with complete measurements (100 nM PgP, 1 $\mu$M PgP, 100 nM BCRP) and the target $k_{\text{puu}}$, plus associated QSAR predictions for the assay outcomes and other properties (e.g.\ Mean Residence Time). Operational costs are \$400 and a 7-day turnaround per \emph{in vitro} assay, and \$4{,}000 and a 21-day turnaround for the \emph{in vivo} $k_{\text{puu}}$ assay; actions are capped at 3 parallel assays per step. A compound is deemed high-potential if $k_{\text{puu}}>0.5$.
+
+\paragraph{Rule-based baseline.}
+In practice, decisions often follow simple QSAR heuristics. Here a compound is deemed promising (likely $0.5\le k_{\text{puu}}\le1$) if $\mathrm{QSAR}_{\text{1uM PgP}}<2$ \textbf{and} $\mathrm{QSAR}_{\text{100nM BCRP}}<2$, and non-promising (likely $k_{\text{puu}}\le0.5$) if $\mathrm{QSAR}_{\text{1uM PgP}}>4$ \textbf{or} $\mathrm{QSAR}_{\text{100nM BCRP}}>4$. We test IBMDP across four representative scenarios spanning three categories: baseline confirmation (clear QSAR signals), heuristic challenge (conflicting or borderline signals), and opportunity discovery (QSARs suggest a non-promising compound that is in fact good).
+
+\begin{figure}[!th]
+\begin{center}
+    \includegraphics[width=1.0\linewidth]{figs/replotted.png}
+    \caption{Monetary-prioritized results from IBMDP for four representative compounds. Each panel shows the Pareto front of achievable resource consumption versus terminal state uncertainty, with the Maximum-Likelihood Action-Sets Path (MLASP) highlighted, allowing decision-makers to select a plan by risk and budget tolerance.}
+    \label{fig:graph1}
+\end{center}
+\end{figure}
+
+\paragraph{Representative compounds.}
+As shown in Table~\ref{tab:expense}, IBMDP finds more resource-efficient plans than the status-quo response of running the full confirmatory panel (\$5{,}200 = \$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 \emph{in vitro}), which is the operative fallback when the QSAR-only heuristic is inconclusive (the heuristic itself runs zero assays). Rows are ordered to match the scenarios in Fig.~\ref{fig:graph1}. In the opportunity-discovery case (row 1), the heuristic would have discarded a valuable compound, whereas IBMDP recommends an \$800 plan that reveals its true potential; for row 2 a minimal \$400 plan resolves the uncertainty; for the baseline-confirmation case (row 3) \$400--\$800 confirms the promising profile; and for the conflicting-QSAR case (row 4) \$400--\$800 efficiently resolves it. On these representative compounds IBMDP attains the same or higher decision confidence with up to $\sim$92\% lower resource consumption relative to the full-panel cost. We stress that these four are illustrative cases chosen to span the scenario categories, not a random sample, and this figure is not a population-level average.
+
+\begin{table}[h!]
+\centering
+\caption{Resource expense comparison between the traditional heuristic approach and IBMDP for representative compounds. The four rows are illustrative compounds selected to span the scenario categories, ordered to match scenarios 1--4 in Fig.~\ref{fig:graph1}. The traditional expense of \$5{,}200 reflects the full confirmatory panel (\$4{,}000 for $k_{\text{puu}}$ plus $3\times$\$400 \emph{in vitro})---the full-panel cost, not the zero-assay QSAR heuristic---which IBMDP consistently avoids.}
+\label{tab:expense}
+\footnotesize
+\begin{tabular}{ccc ccc cc}
+\toprule
+\multicolumn{3}{c}{QSAR Predictor} & \multicolumn{3}{c}{Assays} & \multicolumn{2}{c}{Expense (\(\times\)\$100)}\\
+\cmidrule(lr){1-3}\cmidrule(lr){4-6}\cmidrule(lr){7-8}
+1uM PgP & 100nM BCRP & $k_{\text{puu}}$ & 100nM PgP & 1uM PgP & 100nM BCRP & Trad. & IBMDP\\
+\midrule
+5.0  & 9.6 & 0.53 & 15.9 & 12.9 & 8.2  & 52 & 8\\
+0.9  & 8.5 & 0.53 & 2.2  & 1.1  & 14.2 & 52 & 4\\
+1.7  & 1.3 & 0.54 & 1.1  & 0.8  & 1.3  & 52 & 4--8\\
+21.4 & 0.7 & 0.64 & 17.4 & 19.7 & 0.8  & 52 & 4--8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Population-level analysis.}
+To move beyond the four illustrative cases, we ran IBMDP on all $N=220$ compounds under a leave-one-out protocol (each candidate's own record is removed from the similarity pool, preventing self-retrieval), sweeping the terminal tolerance $\epsilon$ to trace a per-compound cost-versus-confidence Pareto front (Fig.~\ref{fig:pop}A). The cost axis behaves as one would expect: loosening $\epsilon$ from $\le0.1$ to $\ge0.5$ drops the median first-batch cost from \$4{,}000 (acquiring the decisive \emph{in vivo} $k_{\text{puu}}$ assay directly) to \$800 (cheap \emph{in vitro} proxies), 85\% below the \$5{,}200 full panel. Taken alone this trade-off is close to tautological---a looser confidence requirement admits cheaper plans---so the substantive question is what that spend buys in \emph{decision quality}, which we address next. The shift is at least systematic rather than a per-compound artefact: the fraction of plans measuring $k_{\text{puu}}$ directly falls from $\sim$84\% at $\epsilon=0$ to $\sim$4\% at $\epsilon\ge0.5$ across every QSAR category (Fig.~\ref{fig:pop}B).
+
+\begin{figure}[!th]
+\begin{center}
+    \includegraphics[width=1.0\linewidth]{figs/cns220_population.png}
+    \caption{\textbf{IBMDP buys decision quality, not merely lower cost.} Population-level analysis over all $N=220$ CNS compounds under leave-one-out planning, sweeping terminal tolerance $\epsilon$. \textbf{(A)} Cost-versus-confidence Pareto front: the median first-batch plan measures $k_{\text{puu}}$ (\$4{,}000) at tight tolerance and uses \emph{in vitro} proxies (\$800, 85\% below the \$5{,}200 full panel) at loose tolerance. \textbf{(B)} Fraction of plans measuring $k_{\text{puu}}$ directly vs.\ $\epsilon$, by QSAR category ($\sim$84\% at $\epsilon=0$ to $\sim$4\% at $\epsilon\ge0.5$)---a systematic strategy shift, not a per-compound artefact. \textbf{(C)} Median plan cost vs.\ $\epsilon$ by category. \textbf{(D)} The key panel: among the good compounds ($k_{\text{puu}}>0.5$) the QSAR heuristic would not advance, the number for which IBMDP instead acquires the confirmatory assay and prevents a premature No-Go (48/59 overall). IBMDP does not itself predict goodness; goodness is established by the assay it recommends. Results are scoped to this CNS cohort.}
+    % HERO-FIGURE RECOMMENDATION: the strongest single-panel version of
+    % this result is a cost-vs-decision-quality frontier -- x = mean assay
+    % spend/compound, y = fraction of good compounds correctly advanced
+    % (recall = 1 - premature-No-Go rate) -- plotting three operating
+    % points/curves: QSAR heuristic (cheap, low recall), full panel
+    % (expensive, recall~1), and IBMDP swept over epsilon (a dominating
+    % curve). Panel D already contains the raw counts to build it.
+    \label{fig:pop}
+\end{center}
+\end{figure}
+
+\paragraph{Preventing premature No-Go decisions.}
+The decisive test is not cost but whether IBMDP avoids the error the heuristic makes---discarding a good compound---so we use an honest false-negative accounting. Of the 220 compounds, 88 are good ($k_{\text{puu}}>0.5$) and 132 are not. The heuristic's promising/Go quadrant Q1 (PgP\,$<2$ and BCRP\,$<2$) already advances its good compounds, so the false-negatives of interest lie in the No-Go quadrants Q2--Q4 and, especially, in an intermediate band the hard thresholds handle poorly: 96/220 compounds (44\% of the cohort) have at least one QSAR in $[2,4]$ and are either left unclassified or swept into a No-Go by the OR condition, never resolved on their own merits---precisely the blind spot a continuous, per-compound planner should address. Among the 59 truly-good compounds the heuristic would \emph{not} advance, IBMDP at tight tolerance ($\epsilon\le0.1$) recommends acquiring the confirmatory \emph{in vivo} $k_{\text{puu}}$ assay rather than a QSAR-only No-Go for 48 of them (48/59; per-category Q2 5/7, Q3 6/8, Q4 4/8, MID 33/36, with Q1 contributing 0/0; Table~\ref{tab:quadrants}), converting a would-be false No-Go into a definitive, correct decision. Crucially, IBMDP does not itself predict goodness: it recommends the \$4{,}000 experiment, and goodness is then established by the assay. Read together with the cost frontier, this is the paper's central claim: at the strict end of the tolerance sweep IBMDP recovers nearly all of the good compounds the heuristic would kill, at the price of the single assay that settles the question, while at the loose end it spends a fraction of the full panel where the decision is already clear (Fig.~\ref{fig:pop}D). These figures are scoped to this 220-compound CNS cohort.
+
+\begin{table}[h!]
+\centering
+\caption{Per-QSAR-category breakdown over the full $N=220$ CNS cohort. Q1--Q4 are the hard-threshold quadrants; the MID class (at least one QSAR in $[2,4]$) is the 44\% of the cohort the thresholds handle only crudely. ``Good'' counts confirmed $k_{\text{puu}}>0.5$. ``Prem.\ No-Go prevented'' counts, among truly-good compounds the heuristic would not advance, those for which IBMDP at tight tolerance recommends the confirmatory $k_{\text{puu}}$ assay rather than a QSAR-only No-Go (Q1 is 0/0 as its good compounds are already promising). Scoped to this cohort.}
+\label{tab:quadrants}
+\footnotesize
+\begin{tabular}{llccc}
+\toprule
+QSAR category & Criterion & $N$ & Good ($k_{\text{puu}}>0.5$) & Prem.\ No-Go prevented\\
+\midrule
+Q1  & PgP $<2$, BCRP $<2$ & 48  & 29 & --\\
+Q2  & PgP $<2$, BCRP $>4$ & 17  & 7  & 5/7\\
+Q3  & PgP $>4$, BCRP $<2$ & 25  & 8  & 6/8\\
+Q4  & PgP $>4$, BCRP $>4$ & 34  & 8  & 4/8\\
+MID & QSAR $\in[2,4]$      & 96  & 36 & 33/36\\
+\midrule
+Total & & 220 & 88 & 48/59\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Controlled validation on synthetic data}
+\label{sec:synthetic}
+To assess policy quality against ground truth, we benchmark IBMDP in a synthetic environment where the optimal policy is computable (full details in Section~S4, ESI). We establish this optimum with Value Iteration using the true analytic uncertainty dynamics (VI-Theo), and compare IBMDP against both VI-Theo and a deterministic variant that uses the same similarity-based estimation as IBMDP but plans with Value Iteration (VI-Sim). This design isolates the contribution of ensemble tree search: VI-Sim and IBMDP share the implicit model and differ only in the planner.
+
+Over 100 independent trials, a per-iteration randomized generator draws a fresh normalized target coefficient vector $\beta$ for each trial, so the VI-Theo optimum genuinely varies across the informative features (the optimum lands on feature 6 in 40 trials, feature 5 in 31, feature 4 in 24, and feature 3 in 5); each trial is thus a distinct decision problem, and a planner cannot score well by emitting one fixed batch. IBMDP's primary recommendation (Top-1) contains the optimal VI-Theo action in 91\% of trials (Wilson 95\% CI [83.8, 95.2]), and the optimum falls within IBMDP's top two recommendations 95\% of the time ([88.8, 97.8]); the deterministic VI-Sim matches VI-Theo in 35\% of cases ([26.4, 44.7]). IBMDP's Top-1 recommendation spans 10 distinct batches across the 100 trials, tracking the shifting optimum. Scoring both methods by the same set-membership rule (VI-Sim returns singletons, so membership and strict equality coincide for it), a paired McNemar test finds IBMDP Top-1 significantly more aligned than VI-Sim ($b=59$ trials where IBMDP is correct and VI-Sim is not, $c=3$ the reverse; continuity-corrected $\chi^2=48.79$, $p\approx2.9\times10^{-12}$), with disjoint confidence intervals (Table~\ref{tab:alignment}). On this benchmark, the ensemble planner adaptively tracks the per-trial optimum and outperforms the deterministic similarity planner. We scope this carefully: it is superiority over VI-Sim under a well-specified randomized generator, not a universal guarantee. Accordingly we treat the synthetic result as a controlled test of adaptive high-value-region recovery and rely on the CNS study as the primary evidence of practical value.
+
+\begin{table}[ht]
+\centering
+\caption{Policy alignment with the theoretical baseline (VI-Theo) over 100 trials, with Wilson 95\% confidence intervals. The generator is randomized per iteration; all six features are informative; IBMDP's recommendation is read at the reachable uncertainty-threshold band. VI-Theo and VI-Sim are solved under a realistic non-uniform per-assay cost schedule ($c_1{=}1.0,\dots,c_6{=}2.2$; Section~S4.2, ESI), whereas IBMDP uses a flat unit cost ($c_a{=}1.0$) and is scored on whether its batch recovers VI-Theo's ground-truth optimal feature, so alignment reflects informativeness rather than a cost ranking. Both methods are scored by the same set-membership rule. IBMDP's Top-1 spans 10 distinct batches; a paired McNemar test finds it significantly more aligned than VI-Sim ($b=59$, $c=3$, $\chi^2_{\text{cc}}=48.79$, $p\approx2.9\times10^{-12}$).}
+\label{tab:alignment}
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Method & Matches & Match Rate (\%) & 95\% CI\\
+\midrule
+IBMDP Top 1 & 91 & 91.0 & [83.8, 95.2]\\
+IBMDP Top 2 & 95 & 95.0 & [88.8, 97.8]\\
+VI-Sim      & 35 & 35.0 & [26.4, 44.7]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Public-dataset stress test}
+For reproducibility, we repeated the workflow on a publicly available pharmacokinetics dataset (rat, dog, and human clearance plus QSAR predictors)\citep{yang2025qcomp} under large assay-cost differentials (rat \$400, dog \$800, human \$4{,}000), with the operational goal of finishing with human clearance exceeding 1.0 mL/min/kg while spending as little as possible (Section~S5, ESI). This is a deliberate sanity check rather than a headline result: because the operational target \emph{is} the human-clearance assay, directly measuring it is trivially the most informative action, so a planner that goes straight for it is behaving as expected rather than discovering a cheap-proxy strategy. Consistent with this, IBMDP prioritizes the decisive human-clearance assay in the first batch in 29 of 30 compounds and selects a proxy-only first batch in only 1 of 30. We report it only as confirmation that IBMDP acquires the decisive, most-informative assay when its information value dominates cost.
+
+% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+% =====================================================================
+Taken together, these results reframe what early-stage assay data are \emph{for}. The value IBMDP adds is less about running fewer assays---at a loose confidence tolerance almost any policy will favour cheap proxies---than about \emph{where} it chooses to spend: it reserves the decisive, expensive experiment for precisely the borderline compounds that fixed QSAR thresholds resolve poorly, converting would-be premature No-Gos into correct, confirmed decisions while leaving the clear cases inexpensive. That this behaviour holds across QSAR categories under leave-one-out planning, and that the synthetic study attributes the gain to ensemble planning rather than to the similarity estimate alone, suggests the effect is a property of the framework rather than of the particular cohort. Because a static outcome database supports neither a simulator nor logged decision trajectories, no established sequential-decision method can be run head-to-head here; the controlled synthetic benchmark, where a ground-truth optimum is computable, is what lets us calibrate decision quality directly, and Section~S3 of the ESI sets IBMDP against each relevant method family in detail. More broadly, this recasts the defining condition of early discovery---abundant historical measurement but no reliable mechanistic model---from an obstacle into the substrate for planning.
+
+Several limitations bound the scope of these results. \textbf{Historical-data coverage:} effectiveness hinges on the quality and representativeness of $\mathcal{D}$; gaps or bias can yield suboptimal choices, and, unlike model-free RL with exploration, similarity-based sampling cannot discover strategies absent from $\mathcal{D}$---though stable physico-chemical regularities in discovery partly mitigate this. \textbf{Similarity-metric assumptions:} the exponential kernel over normalized Euclidean distances assumes these distances reflect assay behavior, which nonlinear or threshold biology may violate, motivating domain-tailored metrics. \textbf{Effective sample size:} renormalizing weights over $I_g$ can underestimate variance when $|I_g|\ll N$. \textbf{Scalability:} per-iteration cost is dominated by the $O(|\mathcal{D}|\,d)$ similarity computation, so large $|\mathcal{D}|$ or high $d$ may require distributed infrastructure or subsampling. \textbf{Hyperparameter sensitivity:} performance depends on tuning $\{\lambda_w,\lambda_k,N_e,c,\epsilon,\tau\}$, which across programs may need expert priors or non-trivial validation budgets. Finally, the fixed bandwidth $\lambda_w=1.0$ used here does not satisfy the growing-bandwidth condition under which the similarity variance estimator is provably consistent (Section~S4.6, ESI); we therefore treat the estimator as a stable similarity-weighted uncertainty signal whose finite-bandwidth bias largely cancels in action rankings, and our empirical claims do not rely on the asymptotic guarantee. Two evaluation gaps also merit emphasis and frame the most valuable next experiments. First, IBMDP's stated core advantage---preserving empirical cross-assay correlations by sampling whole historical profiles---is not exercised by the present synthetic benchmark, whose features are independent by construction; a synthetic setting with correlated assays, in which an independence-assuming baseline degrades, would convert this from an asserted to a demonstrated property. Second, the real-world comparison is against a single rule-based QSAR heuristic; contrasting IBMDP with a myopic one-step expected-value-of-information planner and with simple ordering baselines (random-order, assay-the-target-first) would more sharply isolate the contribution of multi-step, ensemble planning from that of the similarity model alone.
+
+% =====================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+% CHANGE FROM YOUR DRAFT: rewritten to interpret and point forward
+% rather than restate the abstract/results, per RSC guidance.
+% =====================================================================
+IBMDP shows that a static database of historical assay outcomes---without a simulator, transition tuples, or logged decision trajectories---is sufficient to support principled, multi-step experimental planning. The central move is to treat similarity-weighted historical analogs as an implicit, evidence-responsive belief that both generates plausible transitions and quantifies decision confidence, so that an ensemble tree-search planner can weigh the information gained from each assay against its cost. The practical consequence for early discovery is a shift away from fixed QSAR thresholds toward per-compound plans that reserve expensive, decisive assays for the cases that actually need them: in the CNS cohort this recovered 48 of 59 good compounds a hard-threshold heuristic would have prematurely discarded (Fig.~\ref{fig:pop}D), while the controlled synthetic benchmark confirms that ensembling, not the similarity model alone, is what tracks the shifting optimum. A key design choice is epistemic restraint---IBMDP recommends the confirmatory experiment rather than adjudicating goodness itself---which we expect to matter for adoption in decision settings where over-confident automated calls are costly. The main open directions follow from the limitations: learning or adapting the similarity metric to nonlinear structure--activity relationships, relaxing the fixed-bandwidth regime toward the consistent growing-bandwidth setting, and testing transfer to other data-rich but simulator-poor experimental sciences, where the same case-guided machinery should apply subject to further validation.
+
+% =====================================================================
+%  BACK MATTER  (RSC order: Author contributions -> Conflicts ->
+%  Data availability -> Acknowledgements -> References)
+% =====================================================================
+
+\section*{Author contributions}
+% CRediT-style, carried over from your draft.
+T.C.\ conceived the study, designed the methodology, developed the IBMDP framework, implemented the planner and benchmark baselines, conducted the experiments, performed the analysis, and wrote the original draft, and is the primary contributor to all aspects of this work. X.Y.\ and J.B.\ made major contributions to the formulation of the framework, the methodology, and the analysis. X.Y.\ and B.Y.\ provided the pharmacokinetic and brain-penetration data and domain expertise. S.L.W.\ and O.R.\ contributed to the formulation of the framework and the interpretation of the results. All authors reviewed and edited the manuscript and approved the final version. T.C.\ and X.Y.\ are the co-corresponding authors.
+
+\section*{Conflicts of interest}
+All authors are (or were, during the period this work was conducted) employees of Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), and may hold stock and/or stock options in Merck \& Co., Inc. There are no other conflicts to declare.
+
+\section*{Data availability}
+% ---------------------------------------------------------------------
+% REWRITTEN FOR DIGITAL DISCOVERY COMPLIANCE.
+% DD's Industry Contributions policy: if full code cannot be public,
+% deposit pseudocode (openly accessible on acceptance) + provide a binary
+% to editors/reviewers; provide a public *representative* dataset with a
+% DOI; deposit code/data in a persistent repository (Zenodo/Code Ocean)
+% and include DOIs in the DAS at acceptance. A data reviewer will test
+% that the code reproduces the reported findings.
+%
+% ACTION ITEMS BEFORE SUBMISSION (replace bracketed placeholders):
+%   1. Deposit the Julia planner + VI-Theo/VI-Sim baselines on Zenodo;
+%      obtain a DOI for the released and archived versions.
+%   2. Prepare a runnable binary/container of the planner for reviewers.
+%   3. Confirm the synthetic generator + public-PK scripts run end-to-end
+%      (these are the reproducible pillars the data reviewer will check).
+% ---------------------------------------------------------------------
+The primary dataset supporting the CNS case study ($N=220$ compounds with paired QSAR predictions and \emph{in vivo} $k_{\text{puu}}$ measurements) comprises proprietary Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada) commercial research data and cannot be made publicly available. To enable independent verification of the framework's conclusions, two fully reproducible resources are provided: (i) the public pharmacokinetics dataset used in the clearance stress test (Section~S5, ESI), available as described in ref.~\citenum{yang2025qcomp}; and (ii) a fully specified synthetic data generator (Section~S4, ESI) from which the controlled benchmark, including the ground-truth VI-Theo optimum, can be regenerated exactly using the per-trial seeds documented therein. The IBMDP planner and the VI-Theo and VI-Sim baselines are implemented in Julia and are deposited at Zenodo at \url{https://doi.org/[Zenodo-DOI]} (version [X.Y]; archived version DOI \url{https://doi.org/[Zenodo-archived-DOI]}). In accordance with the journal's policy on industry contributions, complete pseudocode for the planner is provided in Algorithm~\ref{alg:Ensemble-IBMDP} and Section~S4 of the ESI, and a runnable binary of the software has been made available to the editors and reviewers for testing. References cited in the Supplementary Information are listed in the reference list of this article.
+
+\section*{Acknowledgements}
+This work was funded by Merck \& Co., Inc., Rahway, NJ, USA (known as MSD outside the United States and Canada), as part of the authors' employment; no external funding was received. Large language model tools were used solely for language editing and polishing of the manuscript text; all theoretical contributions, methodology, experiments, and analyses are the authors' own work, and the authors take full responsibility for the content of the manuscript.
+
+% ---- Bibliography (Vancouver numeric-superscript via natbib) ----
+\bibliographystyle{unsrtnat}
+\bibliography{IB-MDP_paper}
+
+\end{document}

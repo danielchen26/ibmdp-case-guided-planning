@@ -1,0 +1,1 @@
+IBMDP turns static historical assay tables into a simulator-free Bayesian planner, generating cost-tolerance fronts for sequential drug-discovery assay selection.

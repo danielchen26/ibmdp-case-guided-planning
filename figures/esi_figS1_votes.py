@@ -11,7 +11,7 @@ Action_Set + Frequency columns were checked), so those bar heights were not
 traceable to a run.
 
 This script instead reads an ensemble_results_tau_*.csv directly and plots the
-vote counts it contains.  The default state is compound 3 at epsilon = 0, whose
+vote counts it contains.  The default state is Compound 1 (Q1) at epsilon = 0, whose
 plurality winner is the same MLASP point that Figure 2 annotates and the main text
 quotes (objective 36,378 at 27/50 votes), so the ESI figure and the main figure now
 show the same event from two sides.
@@ -24,25 +24,23 @@ time and the font sizes below are literal on-page points.
 
 Usage:
   python3 esi_figS1_votes.py --csv <ensemble_results_tau_0.9.csv> [--eps 0.0]
-                            [--kpuu 0.541] [--label "compound 3"] --out <basename>
+                            [--kpuu 0.541] [--label "Compound 1, Q1"] --out <basename>
 
 The published figure is this repository's shipped copy of that run's ensemble output:
   --csv figures/data/fig2_panel3_ensemble_tau0.9.csv \
-        --eps 0.0 --kpuu 0.541 --label "compound 3" --tau 0.9
+        --eps 0.0 --kpuu 0.541 --label "Compound 1, Q1" --tau 0.9
 which prints "winner $P_1\,k$ at 27/50, objective 36377.6" and second place
 $P_2\,k$ at 11/50 across 7 distinct sets -- the numbers the ESI caption quotes
-and the objective annotated in panel 3 of main Figure 2.  The CSV is named for the
-panel it feeds rather than for the run directory it came from, because the planner's
-own output directories are named after the compound's measured k_puu at full
-precision and that is proprietary data (see the repository README's data policy);
-the CSV contents are planner output only -- tolerance, action set, objective,
-vote count -- and carry no measured compound property.
+and the objective annotated for Compound 1 (Q1) in panel 1 of main Figure 2.  The CSV
+filename retains its original panel3 identifier for stability; its contents are
+planner output only -- tolerance, action set, objective, vote count -- and carry
+no measured compound property.
 
 Two ensembles were run at this state and they are NOT interchangeable: the one
 shipped here is the N_e=50 run the manuscript reports (27/50, objective 36377.6).
 A second run of the same state exists in the authors' working tree and gives
-29/50, objective 35622.7.  Figure S1, the panel-3 annotation of main Figure 2 and
-the ESI caption all quote the shipped run.
+29/50, objective 35622.7.  Figure S1, the Compound 1 (Q1) annotation of main Figure 2
+and the ESI caption all quote the shipped run.
 """
 import argparse
 import csv

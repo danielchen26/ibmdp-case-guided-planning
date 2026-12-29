@@ -1,0 +1,169 @@
+\documentclass[10pt, letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs} % For nice tables
+\usepackage{hyperref} % For clickable links if needed
+\usepackage[margin=1in]{geometry} % Generous margins for notes
+
+\title{\textbf{ICLR GEM Workshop 2025 Poster Presentation Notes: IB-MDP for Drug Discovery Experimental Design}}
+
+\begin{document}
+
+\maketitle
+\vspace{-1em} % Reduce space after title block
+
+\section*{Abstract Summary}
+\begin{itemize}
+    \item \textbf{Problem:} Designing sequences of experiments in drug discovery is complex. We need to balance maximizing success probability (reducing uncertainty about drug properties) with minimizing costs (time, resources), under significant constraints and initial unknowns.
+    \item \textbf{Challenge:} Traditional heuristics are often rigid, risk-averse, or reckless, leading to inefficient resource use or missed opportunities. Explicitly modeling complex biological systems is hard.
+    \item \textbf{Our Solution: IB-MDP (Implicit Bayesian Markov Decision Process):}
+        \begin{itemize}
+            \item A \textbf{model-based Reinforcement Learning} approach.
+            \item Constructs an \textbf{implicit generative model} of experimental outcomes using \textbf{historical data} and a \textbf{similarity metric}. (Doesn't need an explicit transition function $P(s'|s,a)$).
+            \item Uses \textbf{Monte Carlo Tree Search (MCTS)} for efficient multi-step planning in the large decision space.
+            \item Incorporates \textbf{ensembles} (multiple runs) for robustness against stochasticity.
+            \item Recommends optimal action sequences (\textbf{MLASP}) balancing cost and uncertainty reduction.
+        \end{itemize}
+    \item \textbf{Impact:} Significantly improves resource efficiency and decision quality compared to heuristics and baseline methods in assay scheduling.
+\end{itemize}
+
+\hrulefill % Separator
+
+\section*{1. Problem: Sequential Decision Making in Drug Discovery}
+\begin{itemize}
+    \item \textbf{Context:} Preclinical studies, e.g., CNS drug candidates crossing the Blood-Brain Barrier (BBB).
+    \item \textbf{Goal:} Optimally schedule experiments to \textbf{maximize information gain} (reduce uncertainty about key properties like $k_{puu}$) while \textbf{minimizing operational costs} (time, resources) and adhering to experimental constraints (budget, intermediate likelihood $\mathcal{L}(s) \ge \tau$).
+    \item \textbf{Decisions:} Which sequence of assays (e.g., \textit{in vitro} PgP/BCRP, expensive \textit{in vivo} $k_{puu}$) to run?
+    \item \textbf{Trade-offs:}
+        \begin{itemize}
+            \item Reduce uncertainty about the target property ($k_{puu}$).
+            \item Minimize total operational cost (money, time).
+            \item Handle resource constraints (lab capacity, budget).
+            \item Adapt as new data comes in.
+        \end{itemize}
+    \item \textbf{Key Challenge:} High-dimensional state-action space with initial uncertainty. This is an information-gathering optimization problem under constraints.
+\end{itemize}
+
+\hrulefill
+
+\section*{2. Core Idea: Implicit Bayesian MDP (IB-MDP)}
+\begin{itemize}
+    \item \textbf{Framework:} Model-based RL formulated as an MDP $\langle \mathcal{S}, \mathcal{A}, \mathcal{T}_{\text{implicit}}, \mathcal{R}, \gamma \rangle$.
+        \begin{itemize}
+            \item \textbf{States $s \in \mathcal{S}$:} Represent *observed* features/knowledge about the compound.
+            \item \textbf{Actions $a \in \mathcal{A}$:} Experiments/assays to run.
+            \item \textbf{Implicit Transition $\mathcal{T}_{\text{implicit}}$:} The core innovation! Simulates $s \rightarrow s'$ using historical data $\mathcal{D}$ and similarity. (Details below).
+            \item \textbf{Reward $\mathcal{R}$:} Penalizes action costs $\mathbf{c}(a)$; large penalty $M$ for violating constraints (e.g., likelihood $\mathcal{L}(s) < \tau$) or premature termination.
+            \item \textbf{Goal (Policy Objective):} Find policy $\pi^*$ minimizing expected cost $\sum \gamma^t R(s_t, a_t)$ subject to terminal uncertainty $\mathcal{H}(s_T) \leq \epsilon$ and intermediate likelihood $\mathcal{L}(s_t) \geq \tau$.
+        \end{itemize}
+\end{itemize}
+
+\hrulefill
+
+\section*{3. Key Mechanisms: How IB-MDP Works}
+
+\subsection*{A. Implicit Generative Model via Similarity}
+\begin{itemize}
+    \item \textbf{No Explicit $P(s'|s,a)$ needed:} Avoids difficult modeling of complex biology.
+    \item \textbf{Similarity Weights $W(s)$:} For current state $s$, calculate similarity to each historical data point $D_i \in \mathcal{D}$.
+        \begin{itemize}
+            \item Uses a variance-normalized exponential kernel distance $d(s, D_i)$ over currently observed features in $s$.
+            \item $w_i(s) = \exp(-\lambda_w d(s, D_i))$. Weights highlight relevant past examples.
+        \end{itemize}
+        \emph{(See Appendix G for details \& example)}
+
+    \item \textbf{Generative Transition Simulation:} To simulate taking action $a$ from state $s$:
+        \begin{enumerate}
+            \item \textbf{Sample Historical Context:} Draw a historical data point $D_{\text{sampled}}$ from $\mathcal{D}$ with probability proportional to $w_i(s)$. (Focuses on similar past cases).
+            \item \textbf{Determine Outcome:} Find the outcome $\Delta s$ (new information, e.g., feature values) associated with action $a$ according to the sampled $D_{\text{sampled}}$. This $\Delta s$ is the *implicit observation*.
+            \item \textbf{Update State:} The next state is $s' = s \oplus \Delta s$ (augment current knowledge).
+        \end{enumerate}
+    \item \textbf{Result:} This process defines the transition probability $P(s'|s,a)$ used within MCTS *implicitly* through weighted sampling.
+\end{itemize}
+
+\subsection*{B. Adaptive Weight Update (Heuristic Belief Update)}
+\begin{itemize}
+    \item \textbf{Dynamic Adaptation:} After simulating a transition $s \rightarrow s'$, the similarity weights $W(s')$ are \textbf{recalculated} based on the *newly updated state* $s'$.
+    \item \textbf{Interpretation:} This acts as a \textbf{heuristic belief update}. As new information ($\Delta s$) is gathered, the model refines its focus on which historical data points are most relevant *now*.
+    \item \textbf{POMDP Connection:} This mechanism approximates belief propagation in a Partially Observable MDP without needing an explicit belief state. The pair $(s_{observed}, W(s_{observed}))$ acts as the implicit belief. [See Appendix H]
+    \item \textbf{Impact:} Allows the model to dynamically adapt its predictions based on incoming information within a single planning rollout (MCTS simulation).
+\end{itemize}
+
+\subsection*{C. Planning with MCTS-DPW}
+\begin{itemize}
+    \item \textbf{Why MCTS?} Efficiently explores the large state-action space. Handles stochastic transitions naturally.
+    \item \textbf{Process:} Builds a search tree balancing exploration (UCB) and exploitation (Q-values).
+    \item \textbf{Simulation Step:} Uses the \textbf{implicit generative transition} and \textbf{adaptive weight update} described above. This is key – the simulated dynamics change as belief (weights) evolve during the rollout.
+    \item \textbf{Result:} Finds promising sequences of actions (experiments) leading to low cost and low uncertainty.
+\end{itemize}
+
+\subsection*{D. Ensemble Robustness \& MLASP}
+\begin{itemize}
+    \item \textbf{Problem:} Single MCTS runs can be noisy due to sampling (from $\mathcal{D}$) and MCTS stochasticity.
+    \item \textbf{Solution: Ensembles:} Run the entire IB-MDP planning process $N_e$ times (e.g., $N_e=50$) independently.
+    \item \textbf{Benefits:}
+        \begin{itemize}
+            \item Reduces variance in policy estimation.
+            \item Improves robustness to noise and local optima.
+            \item Identifies consistently good actions/sequences.
+        \end{itemize}
+    \item \textbf{Output: MLASP (Maximum Likelihood Action Sets Path):}
+        \begin{itemize}
+            \item Aggregate results from all $N_e$ runs.
+            \item At different stages (e.g., uncertainty levels $u$), find the action set $A^*_u$ recommended most frequently (\textit{voting}).
+            \item Connecting these $A^*_u$ forms the MLASP - a single, robust, recommended sequence of actions.
+            \item Provides a practical, actionable plan for the researcher.
+        \end{itemize}
+    \noindent\emph{(Reference Poster Figure 1 showing MLASP example)}
+\end{itemize}
+
+\hrulefill
+
+\section*{4. Experimental Validation}
+\begin{itemize}
+    \item \textbf{Setup:}
+        \begin{itemize}
+            \item Dataset: 220 real compounds (QSAR predictions + measured properties).
+            \item Target: $k_{puu}$ uncertainty reduction.
+            \item Actions: Measure PgP/BCRP (\$400, 7 days), $k_{puu}$ (\$4000, 21 days). Up to 3 parallel assays allowed.
+            \item Method: IB-MDP with MCTS-DPW (20k iterations/step), $N_e=50$ ensembles.
+            \item Compared against: Traditional heuristics, VI baselines (in SI/Appendix).
+        \end{itemize}
+    \item \textbf{Key Results:}
+        \begin{itemize}
+            \item \textbf{Significant Cost Reduction:} IB-MDP finds assay sequences costing \textbf{\$400-\$800} vs. heuristic baseline of running all assays (\textbf{\$5200}) to reach target uncertainty.
+            \item \textbf{Handles Complexity:} Successfully identifies value even in cases with conflicting or high QSARs where heuristics would fail or discard promising compounds. 
+            \item \textbf{Robust Recommendations:} Ensemble approach (MLASP) provides consistent guidance.
+            \item \textbf{Benchmark Superiority:} Outperforms deterministic VI methods, especially similarity-based VI, by exploring more diverse, robust policies. (See Appendix F).
+        \end{itemize}
+\end{itemize}
+
+\hrulefill
+
+\section*{5. Conclusion \& Takeaways}
+\begin{itemize}
+    \item IB-MDP offers a \textbf{data-driven, adaptive framework} for resource-constrained sequential experimental design.
+    \item Key innovations: \textbf{implicit generative model} via similarity, \textbf{heuristic belief update} via adaptive weights, and \textbf{ensemble robustness} via MLASP.
+    \item \textbf{Practical Impact:} Demonstrated significant cost savings and improved decision-making in a real-world drug discovery context (assay scheduling).
+    \item \textbf{Potential:} Applicable to other sequential decision problems with limited data, complex dynamics, and resource constraints where explicit modeling is difficult.
+\end{itemize}
+
+\hrulefill
+
+\section*{Optional Deeper Dive: POMDP Connection (If Asked)}
+\begin{itemize}
+    \item \textbf{Analogy:} IB-MDP acts like an *approximate* POMDP solver.
+    \item \textbf{Mapping:}
+        \begin{itemize}
+            \item Hidden State ($S_{true}$): Full, unknown compound properties.
+            \item Observed State ($s_{obs}$): Measured features.
+            \item Observation ($\omega$): New info ($\Delta s$) from an experiment.
+            \item Belief ($b(S_{true})$): Approximated by $(s_{obs}, W(s_{obs}))$. The weights $W$ define a distribution over historical data, reflecting belief.
+            \item Belief Update: Approximated by recalculating $W(s'_{obs})$ after getting $\Delta s$.
+        \end{itemize}
+    \item \textbf{Why it Matters:} Justifies why MCTS works despite changing dynamics (it's simulating belief updates) and explains the adaptive nature of the algorithm. Provides theoretical grounding.
+\end{itemize}
+
+\end{document}

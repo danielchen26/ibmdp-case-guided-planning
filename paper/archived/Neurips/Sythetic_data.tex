@@ -1,0 +1,247 @@
+\documentclass{article}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amsmath}
+\usepackage{amsthm}
+
+\title{Simulator2: Sequential Feature Measurement with MDP}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Data Structure}
+\begin{algorithm}[H]
+\caption{CompoundExperimentMDP Structure}
+\begin{algorithmic}[1]
+\State \textbf{struct} CompoundExperimentMDP:
+\State \hspace{\algorithmicindent} $n\_compounds$: Integer
+\State \hspace{\algorithmicindent} $n\_features$: Integer
+\State \hspace{\algorithmicindent} $feature\_costs$: Vector<Float64>
+\State \hspace{\algorithmicindent} $transition\_probs$: Matrix<Float64>
+\State \hspace{\algorithmicindent} $uncertainty\_threshold$: Float64
+\State \hspace{\algorithmicindent} $data$: DataFrame
+\State \hspace{\algorithmicindent} $feature\_distributions$: Vector<Distribution>
+\State \hspace{\algorithmicindent} $feature\_correlations$: Matrix<Float64>
+\State \hspace{\algorithmicindent} $target\_coefficients$: Vector<Float64>
+\end{algorithmic}
+\end{algorithm}
+
+\section{Feature Generation}
+\begin{algorithm}[H]
+\caption{Generate Feature Value}
+\begin{algorithmic}[1]
+\Function{GenerateFeatureValue}{mdp, compound\_idx, feature\_idx}
+\State $current\_features \gets \text{Array}(mdp.data[compound\_idx, 1:n\_features])$
+\State $base\_value \gets \text{rand}(mdp.feature\_distributions[feature\_idx])$
+\State $correlation\_adjustment \gets 0.0$
+\State $n\_known\_correlations \gets 0$
+
+\For{$i \in 1:n\_features$}
+    \If{$!ismissing(current\_features[i]) \land i \neq feature\_idx$}
+        \State $correlation \gets mdp.feature\_correlations[feature\_idx, i]$
+        \State $dist\_i \gets mdp.feature\_distributions[i]$
+        \State $dist\_current \gets mdp.feature\_distributions[feature\_idx]$
+        \State $normalized\_value \gets \frac{current\_features[i] - min(dist\_i)}{max(dist\_i) - min(dist\_i)}$
+        \State $scaled\_value \gets normalized\_value \cdot (max(dist\_current) - min(dist\_current)) + min(dist\_current)$
+        \State $correlation\_adjustment \gets correlation\_adjustment + correlation \cdot scaled\_value$
+        \State $n\_known\_correlations \gets n\_known\_correlations + 1$
+    \EndIf
+\EndFor
+
+\If{$n\_known\_correlations > 0$}
+    \State $correlation\_adjustment \gets correlation\_adjustment / n\_known\_correlations$
+    \State $final\_value \gets 0.7 \cdot base\_value + 0.3 \cdot correlation\_adjustment$
+    \State $dist \gets mdp.feature\_distributions[feature\_idx]$
+    \State \Return $clamp(final\_value, min(dist), max(dist))$
+\Else
+    \State \Return $base\_value$
+\EndIf
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Target Value Generation}
+\begin{algorithm}[H]
+\caption{Generate Target Value}
+\begin{algorithmic}[1]
+\Function{GenerateTargetValue}{mdp, compound\_idx}
+\State $current\_features \gets \text{Array}(mdp.data[compound\_idx, 1:n\_features])$
+
+\If{$all(ismissing.(current\_features))$}
+    \State $first\_feature \gets \text{rand}(1:n\_features)$
+    \State $feature\_value \gets \text{GenerateFeatureValue}(mdp, compound\_idx, first\_feature)$
+    \State $mdp.data[compound\_idx, first\_feature] \gets feature\_value$
+    \State $current\_features \gets \text{Array}(mdp.data[compound\_idx, 1:n\_features])$
+\EndIf
+
+\State $target\_value \gets 0.0$
+\State $n\_known\_features \gets 0$
+
+\For{$i \in 1:n\_features$}
+    \If{$!ismissing(current\_features[i])$}
+        \State $target\_value \gets target\_value + mdp.target\_coefficients[i] \cdot current\_features[i]$
+        \State $n\_known\_features \gets n\_known\_features + 1$
+    \EndIf
+\EndFor
+
+\If{$n\_known\_features = 0$}
+    \State \Return missing
+\EndIf
+
+\State $uncertainty\_factor \gets (n\_features - n\_known\_features) / n\_features$
+\State $noise \gets \text{rand}(\mathcal{N}(0, 0.1 + 0.2 \cdot uncertainty\_factor))$
+
+\State \Return $target\_value + noise$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Reward Calculation}
+\begin{algorithm}[H]
+\caption{Calculate Reward}
+\begin{algorithmic}[1]
+\Function{CalculateReward}{mdp, compound\_idx, state, action}
+\State // Information Gain Term
+\State $info\_gain \gets \text{CalculateInformationGain}(mdp, compound\_idx, action)$
+\If{$isinf(info\_gain)$}
+    \State $info\_gain \gets 1.0$ // Default value for first measurement
+\EndIf
+\State $normalized\_info\_gain \gets info\_gain / \max(mdp.feature\_costs)$
+
+\State // Cost Term
+\State $cost\_penalty \gets mdp.feature\_costs[action] / \sum(mdp.feature\_costs)$
+
+\State // Prediction Accuracy Term
+\State $accuracy\_term \gets 0.0$
+\State $current\_features \gets \text{findall}(state)$
+\If{$!isempty(current\_features)$}
+    \State $target \gets mdp.data[compound\_idx, \text{"target"}]$
+    \If{$!ismissing(target)$}
+        \State $valid\_features \gets \text{filter}(i \to !ismissing(mdp.data[compound\_idx, i]), current\_features)$
+        \If{$!isempty(valid\_features)$}
+            \State $predicted \gets \sum_{i \in valid\_features} mdp.target\_coefficients[i] \cdot mdp.data[compound\_idx, i]$
+            \State $accuracy\_term \gets -|target - predicted| / (|target| + 10^{-6})$
+        \EndIf
+    \EndIf
+\EndIf
+
+\State // Feature Coverage Term
+\State $coverage\_bonus \gets (\sum state / length(state)) \cdot 0.1$
+
+\State // Combined Reward
+\State $reward \gets 0.4 \cdot normalized\_info\_gain - 0.3 \cdot cost\_penalty + 0.2 \cdot accuracy\_term + 0.1 \cdot coverage\_bonus$
+
+\State \Return $isfinite(reward) ? reward : 0.0$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Policy Optimization}
+\begin{algorithm}[H]
+\caption{Optimize Policy}
+\begin{algorithmic}[1]
+\Function{OptimizePolicy}{mdp, compound\_idx, $\gamma$, max\_iter, tol}
+\State // Generate state space
+\State $n\_states \gets 2^{n\_features}$
+\State $states \gets \text{Vector\{Vector\{Bool\}\}}(undef, n\_states)$
+\For{$i \in 0:(n\_states-1)$}
+    \State $state \gets \text{Vector\{Bool\}}(undef, n\_features)$
+    \For{$j \in 1:n\_features$}
+        \State $state[j] \gets (i \& (1 \ll (j-1))) \neq 0$
+    \EndFor
+    \State $states[i+1] \gets state$
+\EndFor
+
+\State // Initialize value function
+\State $V \gets \text{zeros}(n\_states)$
+\State $policy \gets \text{zeros}(Int, n\_states)$
+
+\For{$iter \in 1:max\_iter$}
+    \State $V_{old} \gets \text{copy}(V)$
+    \For{$(s, state) \in \text{enumerate}(states)$}
+        \If{$all(state)$}
+            \State \textbf{continue}
+        \EndIf
+        
+        \State $Q \gets \text{Float64}[]$
+        \State $valid\_actions \gets \text{findall}(.!state)$
+        
+        \For{$a \in valid\_actions$}
+            \State $r \gets \text{CalculateReward}(mdp, compound\_idx, state, a)$
+            \State $next\_state \gets \text{copy}(state)$
+            \State $next\_state[a] \gets true$
+            \State $next\_s \gets \text{findfirst}(s \to s = next\_state, states)$
+            \State $q \gets r + \gamma \cdot V_{old}[next\_s]$
+            \State $\text{push!}(Q, q)$
+        \EndFor
+        
+        \If{$!isempty(Q)$}
+            \State $V[s] \gets \max(Q)$
+            \State $policy[s] \gets valid\_actions[\text{argmax}(Q)]$
+        \EndIf
+    \EndFor
+    
+    \If{$\max(|V - V_{old}|) < tol$}
+        \State \textbf{break}
+    \EndIf
+\EndFor
+
+\State \Return $policy, V$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\section{Mathematical Details}
+\subsection{Feature Generation}
+For each feature $i$:
+\begin{equation}
+final\_value_i = 0.7 \cdot base\_value_i + 0.3 \cdot \left(\frac{\sum_{j \in measured} R_{i,j} \cdot scaled\_value_j}{N}\right)
+\end{equation}
+where:
+\begin{itemize}
+\item $base\_value_i \sim \mathcal{N}(\mu_i, \sigma_i)$ truncated to $[min_i, max_i]$
+\item $R_{i,j}$ is the correlation coefficient between features $i$ and $j$
+\item $scaled\_value_j$ is the value of feature $j$ normalized to feature $i$'s range
+\item $N$ is the number of known correlations
+\end{itemize}
+
+\subsection{Target Value Generation}
+For each compound $k$:
+\begin{equation}
+target_k = \sum_{i=1}^{n_{features}} c_i \cdot feature_i + \epsilon
+\end{equation}
+where:
+\begin{equation}
+\epsilon \sim \mathcal{N}\left(0, 0.1 + 0.2 \cdot \frac{n_{missing}}{n_{features}}\right)
+\end{equation}
+
+\subsection{Information Gain}
+For each action $a$:
+\begin{equation}
+InformationGain_a = \frac{1}{n_{samples}} \sum_{s=1}^{n_{samples}} (var_{current} - var_s)
+\end{equation}
+
+\subsection{Reward Function}
+\begin{equation}
+\begin{split}
+Reward(s,a) = & 0.4 \cdot \left(\frac{InformationGain_a}{\max(feature\_costs)}\right) \\
+& - 0.3 \cdot \left(\frac{cost_a}{\sum feature\_costs}\right) \\
+& + 0.2 \cdot \left(-\frac{|target - predicted|}{|target| + 10^{-6}}\right) \\
+& + 0.1 \cdot \left(\frac{\sum s}{n_{features}} \cdot 0.1\right)
+\end{split}
+\end{equation}
+
+\subsection{Value Iteration}
+Value function update:
+\begin{equation}
+V(s) = \max_{a \in ValidActions} (R(s,a) + \gamma \cdot V(s'))
+\end{equation}
+
+Policy extraction:
+\begin{equation}
+\pi(s) = \argmax_{a \in ValidActions} (R(s,a) + \gamma \cdot V(s'))
+\end{equation}
+
+\end{document}

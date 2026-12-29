@@ -1,0 +1,1 @@
+IBMDP turns static historical assay databases into a simulator-free Bayesian planner, reducing drug-discovery screening costs while preventing premature candidate rejection.

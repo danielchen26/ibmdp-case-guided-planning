@@ -1,0 +1,61 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{fullpage}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\newcommand{\tc}[1]{\textcolor{blue}{#1}}
+\newcommand{\yx}[2]{\textcolor{red}{#1}}
+
+\title{\textbf{Response to Reviewer Vniw (Submission 8343)}}
+\author{Authors}
+\date{}
+
+\begin{document}
+
+
+We appreciate the reviewer for the review. The following are our responses:\\
+
+\textbf{Method Weakness 1: Lacking justification for the assumption about the similarity weights}
+
+Response: we would like to clarify that the focus of this manuscript is not to establish structure-activity relationship. Instead the manuscript address the practical challenge of using imperfect quantitative structural-activity relationship (QSAR) predictions in iterative experimental loops.
+
+In the IBMDP framework, QSAR predictions provide only initial beliefs, and the similarity function serves to update the belief as new experimental evidences are collected, regardless "similar molecular structures behave similarly in terms of the target property". In other words, the similarity metrics is not meant to be a perfect predictor, but serves as a mechanism for propagating experimental feedback to correct its belief iteratively based on the historical cases and experimental evidences collected. In scenarios where there is conflict between QSAR prediction and the observed experimental evidences as demonstrated our experiment for CNS drug discovery (row 4, Table 1), IBMDP will adjust its belief using weights from the similarity function. 
+\\
+
+
+\textbf{Method Weakness 2:  Weight function generalizability}
+
+Response: We thank the reviewer for raising this point. It is out of the scope of this paper to address whether "similar molecular structures behave similarly in terms of the target property", which is the focus of the research of quantitative structure-activity relationship (QSAR) modeling. Given a new compound, IBMDP initialize its belief over the historical compounds using QSAR predictions, which can be far off from the ground-truth. The belief can be corrected through iterative update with new experimental evidences.
+
+In addition, the reviewer's concern regarding pixel-based or high-dimensional state representations falls outside the scope of this work. We focus specifically on sequential assay planning in drug discovery, and we did not intend to imply that the proposed weight functions would generalize into other domains, and the manuscript does not make such claims. \\
+
+
+% The weight functions in Equations (4) and (5) are grounded in established principles from quantitative structure-activity relationship (QSAR) modeling and cheminformatics, where molecular similarity has well-documented predictive value for biological activity. The feature space in our framework consists of QSAR predictions and measured assay outcomes---interpretable, low-dimensional property vectors rather than raw pixel representations. In this domain, the assumption that structurally similar compounds exhibit similar properties is a foundational principle supported by decades of medicinal chemistry research.\\
+
+
+\textbf{Method Weakness 3: Novelty of MCTS-DPW is not clearly established}\\
+Response: We respectfully clarify that our paper does not claim novelty in MCTS-DPW itself. MCTS-DPW is an existing algorithm that we employ as the planning solver within our framework.} The main contribution of this work is the Implicit Bayesian Transition Model (or IBMDP), which addresses the fundamental challenge of planning in domains where no explicit simulator or transition data $(s,a,s')$ exists.
+
+
+In the Contributions section, we stated that that the novelty of this work lies in 3 aspects: "(i) RL planning with evidence-adaptive dynamics, where IBMDP's implicit dynamics evolve as observations accumulate; (ii) the similarity-weighted Bayesian belief mechanism that transforms historical outcomes into an adaptive generative model; and (iii) robust ensemble MCTS with majority voting (MLASP) that produces stable policies despite non-stationary dynamics."
+
+It is possible that the reviewer is referring to the last contribution "ensemble  MCTS with majority voting (MLASP)". To further clarify this contribution, while individual MCTS-DPW runs exhibit stochasticity due to random sampling, the contribution is the ensemble methodology with majority voting across runs to yield the Maximum-Likelihood Action-Sets Path (MLASP). This is not a modification to the MCTS-DPW algorithm itself, but rather an architectural choice that enables stable policy extraction from our implicit transition model. The synthetic benchmark in Section 5.2 demonstrates that this ensemble approach achieves significantly higher alignment with the optimal policy compared to deterministic value iteration using the same similarity-based model.\\
+
+\textbf{Experiment Weakness 1: Interpretation of Figure 2 and missing comparisons}
+
+Response: We respectfully clarify a misunderstanding regarding the nature of the data, which only consists of static assay outcomes, instead of sequential decision trajectories. As a result, there are no 'transitions observed in the real dataset' as suggested by the review, making direct validation of the transition weights impossible. 
+In fact, the absence of the explicit transition is the main motivation for our work, which builds probabilistic dynamics from the historical cases. Figure 2 illustrates the Pareto front of resource consumption versus terminal state uncertainty for representative compounds, demonstrating how IBMDP enables decision-makers to select plans based on their risk tolerance and budget constraints. We addressed the reviewer's second suggestion by demonstrating in Table 1 that IBMDP outperforms heuristic baselines, achieving up to 92\% reduction in resource consumption while maintaining the same or higher level of decision confidence.\\
+
+\textbf{Experiment Weakness 2: adding a baseline of learning the dynamics model.}
+
+Response: We respectfully point out that the baseline suggested by the reviewer is infeasible due to the nature of the data. As mentioned in the previous response, the dataset does not have transitions required to learn a dynamic model. In other words, the similarity weights are not an optional addition. Without similarity to build dynamics from historical data, the model would treat a new compound with no prior information and reduce the policy to random walk or static global average. This challenge, constructing principled dynamics from non-sequential historical data,is precisely the core problem our framework addresses. The similarity-based belief mechanism enables IBMDP to leverage historical outcomes for planning without requiring the transition tuples $(s,a,s')$ that standard model-learning approaches demand.\\
+
+\textbf{Experiment Weakness 3: Small sample size}\\
+Response: We conducted 100 independent trials for the synthetic benchmark (Section 5.2), and our convergence analysis confirms that performance metrics stabilized well before this number, indicating that additional trials would not materially change the conclusions. As shown in Table 2, the results demonstrate statistical consistency: IBMDP's Top-1 recommendation achieves 47\% alignment with the theoretical optimal policy, and this alignment rate increases to 66\% when considering the top two recommendations. These stable alignment rates across 100 trials indicate that the results have converged and additional trials would not materially change the conclusions. For the real-world CNS drug discovery evaluation (Section 5.1), we present representative cases across four distinct scenarios (Table 1) that cover the full spectrum of decision-making challenges, from baseline confirmation to opportunity discovery.\\
+
+\textbf{Experiment Weakness 4: Does "ensemble" help? }\\
+Response: We provide both qualitative and quantitative evidence for the benefit of ensembling. The ensemble approach addresses a fundamental property of MCTS: each individual run yields a stochastic policy due to the inherent randomness in tree exploration. When we aggregate results across multiple runs via majority voting, we effectively extract the action that emerges most consistently from these independent samples. This reduces the variance associated with any single run and produces more reliable recommendations. Figure 2 provides qualitative evidence of the stochasticity in single MCTS runs, with the light blue representing outliers resulting from the stochasticity while dark blue represents consensus as a result of the ensemble of multiple MCTS runs, which collectively forms the maximum-likelihood path as indicated by the red dashed line.
+
+
+\end{document}
